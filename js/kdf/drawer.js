@@ -3,6 +3,7 @@ import { kstate } from './state.js';
 import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal, API_V } from './util.js';
 import { loadHistory, renderHistory, renderHistoryError } from './history.js';
 import { setResponded, attachHold } from '../responded.js';
+import { mapSectionHTML, renderMapSection } from './mapbtn.js';
 
 // "✓ responded" — deliberately faint, press-and-hold only. Hidden if the log can't be reached.
 function renderResp(i) {
