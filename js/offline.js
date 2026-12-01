@@ -1,14 +1,18 @@
 // ── Offline mode switch (registers /sw.js) ──
-// TEST PHASE: opt-in per phone. Open any page with ?offline=on to turn it on, ?offline=off to remove
+// Loaded as its own <script type="module"> on the FIRES and Weather pages — independent of the
+// page's app code, so ?offline=off and the kill switch work even if the app itself fails to start.
+// TEST PHASE: opt-in per phone. Open a page with ?offline=on to turn it on, ?offline=off to remove
 // it (helper + its stored copies). Everyone else is untouched until ON_BY_DEFAULT flips to true.
+// KILL: set true here AND in sw.js to remove the helper from every phone.
 const ON_BY_DEFAULT = false;
+const KILL = false;
 const FLAG = 'fwOffline';
 const get = () => { try { return localStorage.getItem(FLAG); } catch { return null; } };
 const set = v => { try { v ? localStorage.setItem(FLAG, v) : localStorage.removeItem(FLAG); } catch { /* ignore */ } };
 
 export function offlineOn() {
   const v = get();
-  return v === 'on' || (ON_BY_DEFAULT && v !== 'off');
+  return !KILL && (v === 'on' || (ON_BY_DEFAULT && v !== 'off'));
 }
 
 async function removeRoot() {
@@ -46,6 +50,8 @@ export async function initOffline() {
   }
   try {
     if (!offlineOn()) { await removeRoot(); return false; }
+    // Ask Safari not to wipe stored data under storage pressure (it still clears after ~7 days unused)
+    navigator.storage?.persist?.().catch(() => {});
     let reg;
     try { reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' }); }
     catch { reg = await navigator.serviceWorker.getRegistration('/'); }   // no signal: keep the one we have
@@ -55,3 +61,5 @@ export async function initOffline() {
     return true;
   } catch { return false; }
 }
+
+initOffline();
