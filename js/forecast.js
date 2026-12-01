@@ -112,7 +112,6 @@ export function rerenderForecast() { if (lastDays) renderCards(lastDays); }
 export function refreshFrontNote() { if (lastDays) renderFrontNote(buildFrontNote(state.wx, lastDays)); }
 
 export async function fetchForecast() {
-  setSplash('FETCHING 5-DAY FORECAST...', 60);
   const data = await workerFetch(`/forecast?lat=${state.LAT}&lon=${state.LON}`, 'FCST');
   if(!data || !data.days) {
     document.getElementById('fcastTrend').textContent = 'Forecast unavailable.';
