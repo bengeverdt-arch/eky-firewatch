@@ -159,6 +159,11 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .rt-hdg { padding:0 14px 8px; font-family:var(--mono); font-size:10px; color:var(--muted2); }
 .rt-wait { padding:16px 14px; font-family:var(--mono); font-size:13px; line-height:1.6; }
 .rt-wait small { font-size:10px; color:var(--muted); }
+.rt-sim[hidden] { display:none; }
+.rt-alt button.strong { color:var(--text); font-size:13px; padding:10px 0; }
+.rt-multi .rt-kicker { color:var(--amber); }
+.rt-x { background:none; border:1px solid var(--border2); color:var(--muted); font-family:var(--mono); font-size:12px;
+  border-radius:3px; padding:6px 10px; cursor:pointer; }
 .rt-sim { display:flex; align-items:center; gap:10px; padding:8px 14px; border-top:1px dashed var(--amber);
   font-family:var(--mono); font-size:10px; color:var(--amber); }
 .rt-sim input { flex:1; accent-color:var(--accent); }
