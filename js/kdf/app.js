@@ -235,6 +235,7 @@ function stopGps() {
 // Not using GPS → saved pin, else London
 function fallBack() {
   kstate.me = savedPin() || { ...DEFAULT_LOC };
+  lastRelocate = { lat: null, lon: null, t: 0 }; // next GPS fix must re-render, even at the same spot
   drawMe(); render();
 }
 
