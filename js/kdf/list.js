@@ -5,7 +5,9 @@ import { FILTER_STATUSES, statusColor, esc, ago, fmtAcres, cardinal, fmtDT } fro
 // Incidents passing the status filters. Statuses we don't filter on (Out, Closed, anything new
 // KDF invents) are always shown, so nothing silently disappears.
 export function visibleIncidents() {
-  return kstate.incidents.filter(i => kstate.filters.has(i.status) || !FILTER_STATUSES.includes(i.status));
+  return kstate.incidents.filter(i =>
+    (i.inFeed || kstate.showDropped) && // also enforced client-side, in case a reload after toggling failed
+    (kstate.filters.has(i.status) || !FILTER_STATUSES.includes(i.status)));
 }
 
 export function sortedVisible() {
