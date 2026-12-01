@@ -5,6 +5,7 @@ import { statusColor, esc, fetchJSON } from './util.js';
 
 let basemap, incLayer, meMarker, firmsLayer = null, perimLayer = null, imageryOn = false;
 let onSelect = () => {}, onBackground = () => {};
+const LABEL_ZOOM = 10; // at z10 a 5 km circle is ~70 px across — room for a name
 
 export function initMap({ select, background }) {
   onSelect = select; onBackground = background;
