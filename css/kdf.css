@@ -232,7 +232,6 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kd-x { padding:10px 14px; font-size:14px; }
   .kd-link { padding:13px 6px; }
   #kdfLegend { display:none; }
-  .leaflet-bottom { bottom:var(--peek); } /* keep zoom/scale/credits above the collapsed sheet */
   /* header: [WEATHER|FIRES] [◉ GPS] [🧭 EN ROUTE] [☀] — one row at 360-390 px */
   body.kdf header { gap:5px; padding:0 6px; }
   body.kdf .hlogo { display:none; }
