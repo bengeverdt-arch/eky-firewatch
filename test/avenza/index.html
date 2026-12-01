@@ -112,6 +112,7 @@ $('bBuild').onclick = () => {
   }, e => { st.className = 'st bad'; st.textContent = 'GPS failed: ' + e.message; $('bBuild').disabled = false; },
   { enableHighAccuracy: true, timeout: 20000, maximumAge: 30000 });
 };
-$('sBuilt').onclick = () => share(files.sBuilt, $('stBuild'));
+// Open in Safari's PDF viewer (its Share menu lists Avenza; the web share sheet doesn't)
+$('sBuilt').onclick = () => { if (files.sBuilt) location.href = URL.createObjectURL(files.sBuilt); };
 </script>
 </body></html>
