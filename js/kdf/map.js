@@ -10,8 +10,8 @@ export function initMap({ select, background }) {
   onSelect = select; onBackground = background;
   const map = L.map('kdfMap', { zoomControl: false, center: [37.6, -83.8], zoom: 8 });
   kstate.map = map;
-  L.control.zoom({ position: 'bottomleft' }).addTo(map);
-  L.control.scale({ position: 'bottomleft', imperial: true, metric: false }).addTo(map);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  L.control.scale({ position: 'bottomright', imperial: true, metric: false }).addTo(map);
 
   map.createPane('refPane');
   map.getPane('refPane').style.zIndex = 260;
