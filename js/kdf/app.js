@@ -93,8 +93,8 @@ function renderHealth() {
   } else if (m.source === 'db' && !m.stale && okMin <= DELAYED_MIN) {
     set('warn', `${lostConn}KDF updates delayed — last update ${ago(lastOk)}${pollErr} · ${counts}`);
   } else if (m.source === 'live') {
-    const rec = lastOk ? `last worked ${ago(lastOk)}` : 'not running yet';
-    set('warn', `${lostConn}Live from KDF · our 5-min recorder is ${rec}${pollErr}, so fire history may have gaps · ${counts}`);
+    const rec = lastOk ? `last worked ${ago(lastOk)}` : `isn't running yet`;
+    set('warn', `${lostConn}Live from KDF · our 5-min recorder ${rec}${pollErr}, so fire history may have gaps · ${counts}`);
   } else {
     set('bad', `${lostConn}KDF data may be OUT OF DATE — last update ${lastOk ? `${fmtTime(lastOk)} (${ago(lastOk)})` : 'unknown'}` +
         `${m.live_error ? ` · KDF not responding` : ''} · ${counts}`);
