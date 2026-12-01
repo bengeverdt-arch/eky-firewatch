@@ -254,16 +254,12 @@ function initLocation() {
 }
 
 // ── Theme (shared with the weather page via localStorage 'fwTheme') ──
-function applyThemeButton() {
-  const light = document.documentElement.classList.contains('light');
-  const b = document.getElementById('themeBtn');
-  b.innerHTML = light ? '🌙<span class="tx"> NIGHT</span>' : '☀<span class="tx"> DAY</span>'; // text hidden on phones
-  b.title = light ? 'Switch to night mode' : 'Switch to day mode';
-}
-function toggleTheme() {
-  const light = document.documentElement.classList.toggle('light');
-  store.set('fwTheme', light ? 'light' : 'dark');
-  applyThemeButton();
+// Theme is picked on the Weather page; if it changes there while this page is open in another
+// tab, follow it here.
+window.addEventListener('storage', e => { if (e.key === 'fwTheme') applyTheme(e.newValue === 'light'); });
+function applyTheme(light) {
+  if (document.documentElement.classList.contains('light') === light) return;
+  document.documentElement.classList.toggle('light', light);
   setBasemap();
   render(); // status colors are theme-dependent
   if (kstate.selected && isOpen()) { const i = kstate.incidents.find(x => x.number === kstate.selected); if (i) openDrawer(i); }
