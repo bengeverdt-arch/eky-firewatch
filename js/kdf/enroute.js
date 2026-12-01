@@ -143,9 +143,12 @@ function onFix(pos) {
   const a1 = anchorAt(BASELINE_MI), a2 = anchorAt(LONG_MI);
   const hShort = a1 ? bearing(a1.lat, a1.lon, lat, lon) : null;
   const hLong  = a2 ? bearing(a2.lat, a2.lon, lat, lon) : null;
-  winding = hShort != null && hLong != null && angDiff(hShort, hLong) > WINDING_DEG;
+  const chordDiff = hShort != null && hLong != null ? angDiff(hShort, hLong) : 0;
+  turnedAround = chordDiff > 120;                     // U-turn: the long chord points the old way
+  winding = chordDiff > WINDING_DEG && !turnedAround;
 
-  if (winding)            { heading = hLong;  headingSrc = 'long'; }  // overall direction beats the current switchback
+  if (turnedAround)       { heading = hShort; headingSrc = 'track'; } // trust the new direction, hedged
+  else if (winding)       { heading = hLong;  headingSrc = 'long'; }  // overall direction beats the current switchback
   else if (hShort != null){ heading = hShort; headingSrc = 'track'; }
   else if (typeof h === 'number' && Number.isFinite(h) && (speed ?? 0) >= MIN_SPEED_MPS) { heading = h; headingSrc = 'gps'; }
   update();
