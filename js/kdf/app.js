@@ -137,6 +137,11 @@ function renderHealth() {
     set('bad', `NO SIGNAL — fire list from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)})${maps}`);
     return;
   }
+  // Saved list on screen, first fresh load still in flight (weak signal can take up to 15 s)
+  if (kstate.fromSaved && !kstate.lastLoadError) {
+    set('warn', `Saved fire list from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)}) — checking for updates… · ${counts}`);
+    return;
+  }
   // 1. This page can't reach the worker
   if (kstate.lastLoadError) {
     if (!kstate.lastLoadOk) {
