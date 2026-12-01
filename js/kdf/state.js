@@ -19,6 +19,8 @@ export const kstate = {
   filters: loadFilters(), // statuses shown
   sort: store.get('kdfSort') || 'near',
   showDropped: store.get('kdfDropped') === '1', // include fires that recently left KDF's list
+  responded: new Map(),   // crew response log: number → marked_at
+  respondedOk: false,     // log reachable (worker route deployed + DB up)
   map: null,
 };
 
