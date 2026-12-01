@@ -53,7 +53,6 @@ export function renderList(list) {
     return;
   }
   const meLabel = ` from ${kstate.me.label}`;
-  renderFrom();
   el.innerHTML = list.map(i => `
     <button class="kcard ${kstate.selected === i.number ? 'sel' : ''}" data-num="${esc(i.number)}" style="--c:${statusColor(i.status)}">
       <span class="kc-name"><span>${esc(i.name.toUpperCase())}</span>
