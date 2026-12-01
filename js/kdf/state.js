@@ -1,0 +1,27 @@
+// ── KDF FIRES page: shared mutable state ──
+import { DEFAULT_LOC, FILTER_STATUSES, store } from './util.js';
+
+function loadFilters() {
+  try {
+    const saved = JSON.parse(store.get('kdfFilters') || 'null');
+    if (Array.isArray(saved)) return new Set(saved.filter(s => FILTER_STATUSES.includes(s)));
+  } catch { /* fall through */ }
+  return new Set(FILTER_STATUSES);
+}
+
+export const kstate = {
+  incidents: [],          // normalized incidents from /kdf (see app.js normalize())
+  meta: null,             // meta block from the last good /kdf response
+  lastLoadOk: null,       // Date of last successful /kdf fetch
+  lastLoadError: null,    // message if the most recent fetch failed
+  me: { ...DEFAULT_LOC }, // { lat, lon, label, source: 'default' | 'gps' }
+  selected: null,         // incident number shown in the drawer
+  filters: loadFilters(), // statuses shown
+  sort: store.get('kdfSort') || 'near',
+  map: null,
+};
+
+export function saveFilters() {
+  store.set('kdfFilters', JSON.stringify([...kstate.filters]));
+  store.set('kdfSort', kstate.sort);
+}

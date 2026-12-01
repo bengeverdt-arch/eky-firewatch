@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KDF Fires — EKY Fire Radar</title>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500&family=Share+Tech+Mono&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/layout.css">
+<link rel="stylesheet" href="css/kdf.css">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+</head>
+<body class="kdf">
+
+<header>
+  <div class="hlogo">
+    <span class="hfire">🔥</span>
+    <div>
+      <div class="hname">EKY FIRE RADAR</div>
+      <div class="hsub">KENTUCKY DIVISION OF FORESTRY INCIDENTS</div>
+    </div>
+  </div>
+  <nav class="tabs" aria-label="Pages">
+    <a class="tab" href="./">WEATHER</a>
+    <a class="tab on" href="kdf.html" aria-current="page">KDF FIRES</a>
+  </nav>
+  <div class="hmeta">
+    <button class="themebtn" id="themeBtn">☀ DAY</button>
+    <div class="hclock" id="clk"></div>
+  </div>
+</header>
+
+<div class="kh warn" id="kdfHealth"><span class="kh-dot"></span>Loading KDF data…</div>
+
+<div id="kdfApp">
+  <aside id="kdfSide">
+    <div class="kgrab"></div>
+    <div class="kside-head" id="kdfSideHead">
+      <div class="ktitle"><span>KDF INCIDENTS</span><span id="kdfCount">—</span></div>
+      <div class="kchips" id="kdfChips"></div>
+      <div class="krow">
+        <span>SORT<select id="kdfSort" aria-label="Sort incidents">
+          <option value="near">Nearest</option>
+          <option value="new">Newest</option>
+          <option value="size">Largest</option>
+        </select></span>
+        <label class="off" id="kdfDroppedLbl" title="Coming soon: fires that have left KDF's public list"><input type="checkbox" id="kdfDropped" disabled> Show recently dropped</label>
+      </div>
+    </div>
+    <div id="kdfList"><div class="kempty">Loading KDF incidents…</div></div>
+  </aside>
+
+  <section id="kdfMapWrap">
+    <div id="kdfMap"></div>
+
+    <div class="kctl">
+      <button class="kbtn" id="bFirms" title="NASA VIIRS satellite heat detections, last 48 hr">⬤ SATELLITE HEAT</button>
+      <button class="kbtn" id="bPerim" title="NIFC mapped fire perimeters (mostly large fires)">⬤ PERIMETERS</button>
+      <button class="kbtn" id="bImg">△ IMAGERY</button>
+      <button class="kbtn" id="bFit">⤢ FIT ALL</button>
+    </div>
+
+    <div id="kdfLegend">
+      <div style="letter-spacing:1.5px">KDF STATUS</div>
+      <div class="lr"><span class="lc" style="--c:var(--st-reported)"></span>Reported</div>
+      <div class="lr"><span class="lc" style="--c:var(--st-active)"></span>Active</div>
+      <div class="lr"><span class="lc" style="--c:var(--st-contained)"></span>Contained</div>
+      <div class="lr"><span class="lc dash" style="--c:var(--st-controlled)"></span>Controlled</div>
+      <div class="ln">Each circle is the area the fire is somewhere inside. KDF blurs locations ~3 mi on purpose.</div>
+    </div>
+
+    <div id="kdfDrawer" role="dialog" aria-label="Incident details"></div>
+  </section>
+</div>
+
+<script type="module" src="js/kdf/app.js"></script>
+</body>
+</html>

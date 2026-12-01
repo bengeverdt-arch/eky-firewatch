@@ -1,0 +1,61 @@
+// ── KDF FIRES page: incident detail drawer ──
+import { kstate } from './state.js';
+import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal } from './util.js';
+
+let onClose = () => {};
+export function initDrawer({ close }) {
+  onClose = close;
+  const d = document.getElementById('kdfDrawer');
+  d.addEventListener('click', e => { if (e.target.closest('[data-close]')) onClose(); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && d.classList.contains('open')) onClose(); });
+}
+
+export function isOpen() { return document.getElementById('kdfDrawer').classList.contains('open'); }
+
+export function openDrawer(i) {
+  const c = statusColor(i.status);
+  const radiusMi = i.radius ? Math.max(1, Math.round(i.radius / 1609)) : 3;
+  const from = kstate.me.source === 'gps' ? 'you' : esc(kstate.me.label);
+  const d = document.getElementById('kdfDrawer');
+  d.style.setProperty('--c', c);
+  d.innerHTML = `
+    <div class="kd-head">
+      <div>
+        <div class="kd-name">${esc(i.name.toUpperCase())}</div>
+        <div class="kd-num">#${esc(i.number)}${i.code ? ` · ${esc(i.code)}` : ''}</div>
+      </div>
+      <button class="kd-x" data-close aria-label="Close">✕</button>
+    </div>
+    <div class="kd-sub">
+      <span class="kpill" style="--c:${c}">${esc(i.status.toUpperCase())}</span>
+      ${i.inFeed ? '' : `<span class="kpill kpill-gone">LEFT KDF LIST</span>`}
+      &nbsp;${esc(i.county || '—')} County · ${esc(i.branch || '—')} branch<br>
+      ${Math.round(i.dist)} mi ${cardinal(i.brg)} of ${from} · location approx. ±${radiusMi} mi
+    </div>
+    <div class="kd-stats">
+      <div class="kd-stat"><div class="k">SIZE</div><div class="v">${fmtAcres(i.size)}<small>${i.size != null ? 'ac' : ''}</small></div></div>
+      <div class="kd-stat"><div class="k">CONTAINED</div><div class="v">${fmtNum(i.contained)}<small>${i.contained != null ? '%' : ''}</small></div></div>
+      <div class="kd-stat"><div class="k">RESOURCES</div><div class="v">${fmtNum(i.resources)}</div></div>
+    </div>
+    <div class="kd-sec"><h4>DETAILS</h4><div class="kd-kv">
+      <span>Discovered</span><span>${fmtDT(i.discovered)} <em>(${ago(i.discovered)})</em></span>
+      <span>Status set</span><span>${fmtDT(i.statusAt)}</span>
+      <span>KDF last edit</span><span>${fmtDT(i.sourceUpdated)}</span>
+      ${i.inFeed ? '' : `<span>Left KDF list</span><span>${fmtDT(i.droppedAt)}</span>`}
+      <span>Agency</span><span>${esc((i.unit || '—').replace(/^KYKYS - /, ''))}</span>
+    </div></div>
+    <div class="kd-sec" id="kdHistory" hidden></div>
+    <div class="kd-foot">
+      <a class="kd-link" href="https://kdf.firesponse.com/public/" target="_blank" rel="noopener">KDF OFFICIAL MAP ↗</a>
+      <a class="kd-link" href="https://www.google.com/maps/dir/?api=1&destination=${i.lat},${i.lon}" target="_blank" rel="noopener"
+         title="Goes to the center of KDF's blurred area — not the fire itself">DIRECTIONS TO APPROX. AREA ↗</a>
+    </div>
+    <div class="kd-disc">KDF blurs fire locations about ${radiusMi} mi on purpose. The fire is somewhere inside the circle,
+      not at its center. Get the exact location and your assignment from dispatch.</div>`;
+  d.classList.add('open');
+  d.scrollTop = 0;
+}
+
+export function closeDrawerEl() {
+  document.getElementById('kdfDrawer').classList.remove('open');
+}

@@ -1,0 +1,126 @@
+// ── KDF FIRES page: Leaflet map ──
+import { kstate } from './state.js';
+import { BASEMAPS } from '../basemaps.js';
+import { statusColor, esc, fetchJSON } from './util.js';
+
+let basemap, incLayer, meMarker, firmsLayer = null, perimLayer = null, imageryOn = false;
+let onSelect = () => {}, onBackground = () => {};
+
+export function initMap({ select, background }) {
+  onSelect = select; onBackground = background;
+  const map = L.map('kdfMap', { zoomControl: false, center: [37.6, -83.8], zoom: 8 });
+  kstate.map = map;
+  L.control.zoom({ position: 'bottomleft' }).addTo(map);
+  L.control.scale({ position: 'bottomleft', imperial: true, metric: false }).addTo(map);
+
+  map.createPane('refPane');
+  map.getPane('refPane').style.zIndex = 260;
+  map.getPane('refPane').style.pointerEvents = 'none';
+  map.createPane('incPane');
+  map.getPane('incPane').style.zIndex = 420;
+
+  basemap = L.layerGroup().addTo(map);
+  setBasemap();
+  incLayer = L.layerGroup().addTo(map);
+  map.on('click', () => onBackground());
+  // Map container size changes with the sidebar / phone layout
+  window.addEventListener('resize', () => map.invalidateSize());
+  setTimeout(() => map.invalidateSize(), 300);
+  return map;
+}
+
+export function setBasemap() {
+  if (!basemap) return;
+  basemap.clearLayers();
+  const key = imageryOn ? 'imagery' : document.documentElement.classList.contains('light') ? 'light' : 'dark';
+  BASEMAPS[key]().forEach(l => basemap.addLayer(l));
+}
+
+export function toggleImagery(btn) {
+  imageryOn = !imageryOn;
+  btn.classList.toggle('act', imageryOn);
+  setBasemap();
+}
+
+export function drawMe() {
+  const { me, map } = kstate;
+  if (!map) return;
+  if (meMarker) meMarker.remove();
+  meMarker = L.marker([me.lat, me.lon], {
+    icon: L.divIcon({ className: 'kdf-me', iconSize: [18, 18], iconAnchor: [9, 9], html: '<span></span>' }),
+    zIndexOffset: 1000, keyboard: false,
+  }).bindTooltip(me.source === 'gps' ? 'You (GPS)' : `Distances from ${esc(me.label)}`, { direction: 'top', offset: [0, -8] })
+    .addTo(map);
+}
+
+// Each incident is a circle the size of KDF's obscuring radius — deliberately no center pin,
+// because a pin would suggest a precision the data doesn't have.
+export function drawIncidents(list) {
+  if (!incLayer) return;
+  incLayer.clearLayers();
+  for (const i of list) {
+    const c = statusColor(i.status);
+    const sel = kstate.selected === i.number;
+    const circ = L.circle([i.lat, i.lon], {
+      radius: i.radius, pane: 'incPane', color: c, weight: sel ? 4 : 2, opacity: 0.95,
+      fillColor: c, fillOpacity: sel ? 0.32 : (i.ongoing ? 0.2 : 0.1),
+      dashArray: i.ongoing ? null : '6 5',
+    });
+    circ.bindTooltip(esc(i.name), { permanent: true, direction: 'center', className: 'kdf-lbl' + (sel ? ' sel' : '') });
+    circ.on('click', e => { L.DomEvent.stopPropagation(e); onSelect(i.number, false); });
+    circ.addTo(incLayer);
+  }
+}
+
+export function fitAll(list) {
+  const { map, me } = kstate;
+  if (!map) return;
+  const pts = list.map(i => [i.lat, i.lon]);
+  if (!pts.length) { map.setView([me.lat, me.lon], 8); return; }
+  pts.push([me.lat, me.lon]);
+  map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 10 });
+}
+
+export function flyTo(i) {
+  const { map } = kstate;
+  if (map) map.flyTo([i.lat, i.lon], Math.max(map.getZoom(), 10), { duration: 0.6 });
+}
+
+// ── Optional overlays from existing worker routes ──
+export async function toggleFirms(btn) {
+  const { map } = kstate;
+  if (firmsLayer) { map.removeLayer(firmsLayer); firmsLayer = null; btn.classList.remove('act'); btn.textContent = '⬤ SATELLITE HEAT'; return; }
+  btn.classList.add('act'); btn.textContent = '⬤ SATELLITE HEAT…';
+  try {
+    const d = await fetchJSON('/firms');
+    if (!btn.classList.contains('act')) return; // toggled off while loading
+    const feats = (d.features || []).filter(f => Array.isArray(f.geometry?.coordinates));
+    firmsLayer = L.layerGroup(feats.map(f => {
+      const [lon, lat] = f.geometry.coordinates, p = f.properties || {};
+      return L.circleMarker([lat, lon], { radius: 4, color: '#ffaa00', weight: 1, fillColor: '#ff8c00', fillOpacity: 0.85 })
+        .bindPopup(`<b>🛰️ Satellite heat detection</b><br>${esc(p.acq_date || '')} · ${esc(p.daynight === 'N' ? 'night' : 'day')} pass<br>
+                    Fire power: ${esc(p.frp ?? '—')} MW<br><span class="kdf-pnote">VIIRS, last 48 hr. Can include non-fire heat sources.</span>`);
+    })).addTo(map);
+    btn.textContent = `⬤ SATELLITE HEAT (${feats.length})`;
+  } catch (e) {
+    btn.classList.remove('act'); btn.textContent = '⬤ SATELLITE HEAT ✕';
+    btn.title = `Couldn't load: ${e.message}`;
+  }
+}
+
+export async function togglePerim(btn) {
+  const { map } = kstate;
+  if (perimLayer) { map.removeLayer(perimLayer); perimLayer = null; btn.classList.remove('act'); return; }
+  btn.classList.add('act');
+  try {
+    const d = await fetchJSON('/perimeters');
+    if (!btn.classList.contains('act')) return;
+    perimLayer = L.geoJSON({ type: 'FeatureCollection', features: d.features || [] }, {
+      style: { color: '#ff4500', weight: 1.5, fillColor: '#ff6a00', fillOpacity: 0.2, dashArray: '4 3' },
+      onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties?.name || 'Perimeter')}</b><br>${esc(f.properties?.acres ?? '—')} ac · NIFC mapped perimeter`),
+    }).addTo(map);
+  } catch (e) {
+    btn.classList.remove('act');
+    btn.title = `Couldn't load: ${e.message}`;
+  }
+}

@@ -1,0 +1,71 @@
+// ── KDF FIRES page: sidebar (filter chips, sort, incident cards) ──
+import { kstate, saveFilters } from './state.js';
+import { FILTER_STATUSES, statusColor, esc, ago, fmtAcres, cardinal } from './util.js';
+
+// Incidents passing the status filters. Statuses we don't filter on (Out, Closed, anything new
+// KDF invents) are always shown, so nothing silently disappears.
+export function visibleIncidents() {
+  return kstate.incidents.filter(i => kstate.filters.has(i.status) || !FILTER_STATUSES.includes(i.status));
+}
+
+export function sortedVisible() {
+  const list = visibleIncidents();
+  const s = kstate.sort;
+  return list.sort((a, b) =>
+    s === 'new'  ? (b.discovered || 0) - (a.discovered || 0) :
+    s === 'size' ? (b.size ?? -1) - (a.size ?? -1) :
+                   a.dist - b.dist);
+}
+
+export function renderChips() {
+  const counts = {};
+  for (const i of kstate.incidents) counts[i.status] = (counts[i.status] || 0) + 1;
+  document.getElementById('kdfChips').innerHTML = FILTER_STATUSES.map(s => `
+    <button class="kchip ${kstate.filters.has(s) ? 'on' : ''}" data-status="${s}" style="--c:${statusColor(s)}"
+            aria-pressed="${kstate.filters.has(s)}"><i></i>${s.toUpperCase()} <b>${counts[s] || 0}</b></button>`).join('');
+}
+
+export function renderList(list) {
+  const total = kstate.incidents.length;
+  document.getElementById('kdfCount').textContent = total ? `${list.length} OF ${total}` : '—';
+  const el = document.getElementById('kdfList');
+  if (!kstate.meta && !kstate.lastLoadOk) {
+    el.innerHTML = `<div class="kempty">Loading KDF incidents…</div>`;
+    return;
+  }
+  if (!list.length) {
+    el.innerHTML = total
+      ? `<div class="kempty">No incidents match these filters.<br>Tap a status above to show more.</div>`
+      : `<div class="kempty">KDF isn't listing any fires right now.</div>`;
+    return;
+  }
+  const meLabel = ` from ${kstate.me.label}`;
+  el.innerHTML = list.map(i => `
+    <button class="kcard ${kstate.selected === i.number ? 'sel' : ''}" data-num="${esc(i.number)}" style="--c:${statusColor(i.status)}">
+      <span class="kc-name"><span>${esc(i.name.toUpperCase())}</span>
+        <span class="kc-dist" title="Straight-line distance to the center of KDF's approximate area,${esc(meLabel)}">${Math.round(i.dist)} mi ${cardinal(i.brg)}</span></span>
+      <span class="kc-line"><span class="kpill" style="--c:${statusColor(i.status)}">${esc(i.status.toUpperCase())}</span>
+        ${fmtAcres(i.size)} ac · ${i.contained != null ? `${Math.round(i.contained)}% contained` : 'containment —'}</span>
+      <span class="kc-line">${esc(i.county || '—')} Co · ${esc(i.branch || '—')} branch · found ${ago(i.discovered)}</span>
+    </button>`).join('');
+}
+
+export function initList({ select, rerender }) {
+  document.getElementById('kdfChips').addEventListener('click', e => {
+    const b = e.target.closest('[data-status]'); if (!b) return;
+    const s = b.dataset.status;
+    kstate.filters.has(s) ? kstate.filters.delete(s) : kstate.filters.add(s);
+    saveFilters(); rerender();
+  });
+  const sortEl = document.getElementById('kdfSort');
+  sortEl.value = kstate.sort;
+  sortEl.addEventListener('change', () => { kstate.sort = sortEl.value; saveFilters(); rerender(); });
+  document.getElementById('kdfList').addEventListener('click', e => {
+    const c = e.target.closest('[data-num]'); if (c) select(c.dataset.num, true);
+  });
+  // Phone: tap the sheet header to expand/collapse
+  document.getElementById('kdfSideHead').addEventListener('click', e => {
+    if (e.target.closest('button, select, label')) return;
+    if (window.matchMedia('(max-width: 760px)').matches) document.getElementById('kdfSide').classList.toggle('up');
+  });
+}
