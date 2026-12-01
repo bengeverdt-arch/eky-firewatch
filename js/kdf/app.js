@@ -218,7 +218,7 @@ function toggleGps() {
     fallBack();
   } else {
     setGpsPref(true);
-    store.set('fwManualLoc', ''); try { localStorage.removeItem('fwManualLoc'); } catch { /* ignore */ }
+    try { localStorage.removeItem('fwManualLoc'); } catch { /* ignore */ } // GPS on replaces the pin (same as Weather page)
     stopGps(); startGps();
   }
 }
