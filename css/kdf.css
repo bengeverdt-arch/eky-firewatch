@@ -214,14 +214,11 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kapprox { display:none; }
   #kdfApp { display:block; position:relative; }
   #kdfMapWrap { position:absolute; inset:0; }
-  /* swiped up, the list takes the whole map area */
-  #kdfSide { position:absolute; left:0; right:0; bottom:0; height:100%; border-right:none; border-top:1px solid var(--border2);
-    border-radius:14px 14px 0 0; transform:translateY(calc(100% - var(--peek))); transition:transform .25s ease;
-    box-shadow:0 -8px 30px rgba(0,0,0,.45); }
-  #kdfSide.up { transform:none; }
-  .kgrab { display:block; width:44px; height:5px; border-radius:3px; background:var(--border2); margin:7px auto 0; }
-  .kside-head { cursor:pointer; padding:7px 12px 7px; }
-  #kdfSide:not(.up) .kside-head { border-bottom-color:transparent; }
+  /* fire list = full-screen panel over the map, opened by the header "☰ LIST" button */
+  #kdfSide { position:absolute; inset:0; border-right:none; z-index:1200; display:none; }
+  #kdfSide.up { display:flex; }
+  .kside-head { padding:7px 12px 7px; }
+  .klistbtn { display:inline-flex; }
   .kchip { padding:6px 8px; font-size:9.5px; }
   .ktitle select { padding:6px 6px; font-size:11px; }
   .kcard { padding:9px 12px 9px 15px; }
