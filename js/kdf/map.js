@@ -67,7 +67,8 @@ export function drawIncidents(list) {
       dashArray: i.ongoing ? null : '6 5',
     });
     circ.bindTooltip(esc(i.name), { permanent: true, direction: 'center', className: 'kdf-lbl' + (sel ? ' sel' : '') });
-    circ.on('click', e => { L.DomEvent.stopPropagation(e); onSelect(i.number, false); });
+    // On phones, re-aim so the tapped fire isn't hidden under the drawer
+    circ.on('click', e => { L.DomEvent.stopPropagation(e); onSelect(i.number, window.matchMedia('(max-width: 760px)').matches); });
     circ.addTo(incLayer);
   }
 }
