@@ -9,10 +9,11 @@ const LABEL_ZOOM = 10; // at z10 a 5 km circle is ~70 px across — room for a n
 
 export function initMap({ select, background }) {
   onSelect = select; onBackground = background;
-  const map = L.map('kdfMap', { zoomControl: false, center: [37.6, -83.8], zoom: 8 });
+  // No zoom buttons or scale bar — pinch / scroll wheel / double-tap zoom (user's call).
+  const map = L.map('kdfMap', { zoomControl: false, attributionControl: false, center: [37.6, -83.8], zoom: 8 });
   kstate.map = map;
-  L.control.zoom({ position: 'bottomright' }).addTo(map);
-  L.control.scale({ position: 'bottomright', imperial: true, metric: false }).addTo(map);
+  // Esri's terms require their credit ON the map; keep it to one faint, tiny line, no Leaflet prefix
+  L.control.attribution({ position: 'bottomright', prefix: false }).addTo(map);
 
   map.createPane('refPane');
   map.getPane('refPane').style.zIndex = 260;
