@@ -161,6 +161,13 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
   border:1px solid var(--border2); color:var(--amber); text-decoration:none; background:var(--s2); }
 .kd-link:hover { border-color:var(--amber); }
 .kd-resp { padding:2px 16px 14px; display:flex; justify-content:flex-end; }
+/* "✓ MAPS ON THIS PHONE" line at the top of the fire list */
+.kmaps { font-family:var(--mono); font-size:10px; letter-spacing:.6px; color:#22c55e; margin-top:6px; line-height:1.7; }
+.kmaps[hidden] { display:none; }
+.kmap-link { font:inherit; color:inherit; background:none; border:none; padding:0; text-decoration:underline;
+  text-underline-offset:3px; cursor:pointer; }
+html.light .kmaps { color:#15803d; }
+
 /* MAP FOR AVENZA (js/kdf/mapbtn.js) */
 .km-btn { display:block; width:100%; box-sizing:border-box; text-align:center; text-decoration:none; cursor:pointer;
   font-family:var(--cond); font-weight:800; font-size:16px; letter-spacing:1.5px; padding:12px 10px; border-radius:4px;
