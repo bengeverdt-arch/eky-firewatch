@@ -352,6 +352,15 @@ window.addEventListener('DOMContentLoaded', async () => {
     saveFilters(); render(); load();
   });
 
+  initOffline();                       // opt-in offline helper (?offline=on) — never blocks the page
+  document.getElementById('kdfMaps').addEventListener('click', e => {
+    const b = e.target.closest('[data-n]'); if (b) select(b.dataset.n, true);
+  });
+  addEventListener('fw-maps-changed', renderMaps);
+  addEventListener('online', () => load());
+  addEventListener('offline', renderHealth);
+
+  restoreList();                       // last saved fire list first → instant, and works with no signal
   initLocation();
   initMap({ select, background: closeDrawer });
   initList({ select, rerender: render });
