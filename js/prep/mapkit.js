@@ -148,13 +148,20 @@ const linesOf = gj => (gj?.features || []).flatMap(f => {
   return g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
 });
 
-// Widths are in page points (1 pt = 1 tile pixel). Draw order = bottom first.
-async function fetchOverlays(bounds) {
+// Starts every source now; the returned function waits (at most ms) and assembles what has arrived.
+function startOverlays(bounds) {
   const { n, s, w, e } = bounds;
   const bb = [w, s, e, n].map(v => v.toFixed(5)).join(',');        // fixed → same URL per fire → worker cache hits
   const srcs = ['nhd', 'roads', 'sec', 'pri', 'rail', 'osm'];
-  const res = await Promise.allSettled(srcs.map(s => getLayer(s, bb)));
-  const ok = k => { const r = res[srcs.indexOf(k)]; return r.status === 'fulfilled' ? r.value : null; };
+  const res = srcs.map(() => null);                                  // null = still waiting
+  const all = Promise.all(srcs.map((s, k) => getLayer(s, bb).then(
+    value => { res[k] = { status: 'fulfilled', value }; }, () => { res[k] = { status: 'rejected' }; })));
+  return async ms => { await Promise.race([all, sleep(ms)]); return assembleOverlays(srcs, res.slice()); };
+}
+
+// Widths are in page points (1 pt = 1 tile pixel). Draw order = bottom first.
+function assembleOverlays(srcs, res) {
+  const ok = k => { const r = res[srcs.indexOf(k)]; return r?.status === 'fulfilled' ? r.value : null; };
   const osmWays = (ok('osm')?.elements || []).filter(x => x.type === 'way' && x.geometry);
   const osmBy = test => osmWays.filter(x => test(x.tags || {})).map(x => x.geometry.map(p => [p.lon, p.lat]));
   const out = [
