@@ -54,7 +54,9 @@ export function openDrawer(i) {
       not at its center. Get the exact location and your assignment from dispatch.</div>`;
   d.classList.add('open');
   document.body.classList.add('kdf-drawer-open');
-  d.scrollTop = 0;
+  // Only jump to the top when a different fire is opened — not on the 2-minute refresh
+  if (d.dataset.num !== i.number) d.scrollTop = 0;
+  d.dataset.num = i.number;
 }
 
 export function closeDrawerEl() {
