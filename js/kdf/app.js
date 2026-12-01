@@ -30,6 +30,34 @@ const FRESH_MIN = 12, DELAYED_MIN = 30;
 const KNOWN_STATUSES = ['Reported', 'Active', 'Contained', 'Controlled', 'Out', 'Closed'];
 const DROPPED_DAYS = 14; // "Show recently dropped" = fires that left KDF's list in the last 2 weeks
 
+// ── Last good fire list, saved on the phone so the page has something to show with no signal ──
+const SAVE_KEY = 'fwKdfLast', SAVE_MAX_DAYS = 7;
+function saveList(d) {
+  try { store.set(SAVE_KEY, JSON.stringify({ t: Date.now(), d })); } catch { /* storage full — skip */ }
+}
+function restoreList() {
+  try {
+    const s = JSON.parse(store.get(SAVE_KEY) || 'null');
+    if (!s || !Array.isArray(s.d?.features) || Date.now() - s.t > SAVE_MAX_DAYS * 864e5) return;
+    kstate.incidents = s.d.features.map(normalize).filter(Boolean);
+    kstate.meta = s.d.meta || null;
+    kstate.lastLoadOk = new Date(s.t);   // the health strip ages everything from this
+  } catch { /* ignore */ }
+}
+
+// ── "✓ Maps on this phone: …" (top of the fire list) ──
+async function renderMaps() {
+  const el = document.getElementById('kdfMaps');
+  const maps = await savedMaps();
+  kstate.savedMapCount = maps.length;
+  if (!maps.length) { el.hidden = true; return; }
+  el.hidden = false;
+  el.innerHTML = '✓ MAPS ON THIS PHONE: ' + maps.map(m => {
+    const i = kstate.incidents.find(x => x.number === m.number);
+    return i ? `<button class="kmap-link" data-n="${esc(i.number)}">${esc(i.name)}</button>` : `<span>#${esc(m.number)}</span>`;
+  }).join(' · ');
+}
+
 // ── Normalize one /kdf feature into what the UI uses ──
 function normalize(f) {
   const p = f.properties || {};
