@@ -21,6 +21,13 @@ header{position:sticky;top:0;z-index:200;display:flex;align-items:center;
   color:var(--accent);text-shadow:0 0 14px var(--aglow);line-height:1}
 .hsub{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:2px;margin-top:2px}
 .hmeta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+/* page tabs (WEATHER | KDF FIRES) — shared by index.html and kdf.html */
+.tabs{display:flex;gap:2px;background:var(--s2);border:1px solid var(--border2);border-radius:4px;padding:2px;flex-shrink:0}
+.tab{font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:2px;padding:5px 16px;border-radius:3px;
+  color:var(--muted);text-decoration:none;white-space:nowrap}
+.tab:hover{color:var(--text)}
+.tab.on{background:var(--accent);color:#fff;box-shadow:0 0 12px var(--aglow)}
+@media(max-width:760px){.tab{padding:5px 11px;font-size:13px;letter-spacing:1.5px}}
 .hbadge{display:flex;align-items:center;gap:6px;background:var(--s2);
   border:1px solid var(--border2);border-radius:3px;padding:4px 11px}
 .hblbl{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px}
