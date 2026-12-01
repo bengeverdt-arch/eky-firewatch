@@ -263,7 +263,9 @@ async function writePdf(g, tiles, overlays, fire) {
   const OCG0 = 9, IMG0 = OCG0 + layerNames.length;
   const props = layerNames.map((_, i) => `/L${i} ${OCG0 + i} 0 R`).join(' ');
   const refs = layerNames.map((_, i) => `${OCG0 + i} 0 R`).join(' ');
-  const xobj = tiles.map((t, i) => t.bytes ? `/T${i} ${IMG0 + i} 0 R` : '').join(' ');
+  let nextObj = IMG0;                                                // object numbers only for tiles that exist
+  tiles.forEach(t => { t.obj = t.bytes ? nextObj++ : 0; });
+  const xobj = tiles.map((t, i) => t.bytes ? `/T${i} ${t.obj} 0 R` : '').join(' ');
   const objs = [
     `<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [${refs}] /D << /Order [${refs}] /ON [${refs}] >> >> >>`,
     `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
