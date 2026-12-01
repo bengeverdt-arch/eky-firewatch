@@ -25,8 +25,9 @@ export function initMap({ select, background }) {
   setBasemap();
   incLayer = L.layerGroup().addTo(map);
   map.on('click', () => onBackground());
-  // Map container size changes with the sidebar / phone layout
-  window.addEventListener('resize', () => map.invalidateSize());
+  // Map container size changes with the window AND with the health strip wrapping/unwrapping
+  if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('kdfMap'));
+  else window.addEventListener('resize', () => map.invalidateSize());
   setTimeout(() => map.invalidateSize(), 300);
   return map;
 }
