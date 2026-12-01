@@ -86,6 +86,7 @@ export function openDrawer(i) {
       &nbsp;${esc(i.county || '—')} County · ${esc(i.branch || '—')} branch<br>
       ${Math.round(i.dist)} mi ${cardinal(i.brg)} of ${from} · location approx. ±${radiusMi} mi
     </div>
+    ${mapSectionHTML()}
     <div class="kd-stats">
       <div class="kd-stat"><div class="k">SIZE</div><div class="v">${fmtAcres(i.size)}<small>${i.size != null ? 'ac' : ''}</small></div></div>
       <div class="kd-stat"><div class="k">CONTAINED</div><div class="v">${fmtNum(i.contained)}<small>${i.contained != null ? '%' : ''}</small></div></div>
