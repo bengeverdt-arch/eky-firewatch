@@ -173,6 +173,7 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .km-bar div { height:100%; background:var(--accent); transition:width .3s; }
 .km-note { font-family:var(--mono); font-size:10px; color:var(--muted); line-height:1.5; margin-top:7px; }
 .km-bad { color:var(--accent); }
+.km-alt { color:var(--amber); white-space:nowrap; }
 .kd-disc { padding:4px 16px 14px; font-family:var(--mono); font-size:9.5px; color:var(--amber); opacity:.8; line-height:1.5; }
 
 /* ── EN ROUTE ── */
