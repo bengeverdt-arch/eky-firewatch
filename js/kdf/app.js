@@ -115,11 +115,18 @@ function select(num, fly) {
   if (fly) flyTo(i);
   document.getElementById('kdfSide').classList.remove('up');
   openDrawer(i);
+  setHash(num);
 }
 function closeDrawer() {
   closeDrawerEl();
   if (kstate.selected) { kstate.selected = null; render(); }
+  setHash(null);
 }
+// Link to a specific fire: kdf.html#n=<incident number>
+function setHash(num) {
+  try { history.replaceState(null, '', num ? `#n=${encodeURIComponent(num)}` : location.pathname + location.search); } catch { /* ignore */ }
+}
+const hashNumber = () => (location.hash.match(/^#n=([\w-]{1,40})$/) || [])[1] || null;
 
 // ── Location: saved pin from the weather page → GPS → London ──
 function initLocation() {
