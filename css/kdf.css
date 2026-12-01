@@ -220,12 +220,26 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kd-link { padding:13px 6px; }
   #kdfLegend { display:none; }
   .leaflet-bottom { bottom:var(--peek); } /* keep zoom/scale/credits above the collapsed sheet */
-  /* header: [🔥] [WEATHER|FIRES] [🧭 EN ROUTE] [☀] — keep it on one row at 360-390 px */
-  body.kdf header { gap:6px; }
-  body.kdf .hmeta { gap:6px; flex-wrap:nowrap; }
-  body.kdf .tab { padding:6px 9px; letter-spacing:1px; }
-  .kroute-btn { padding:8px 9px; font-size:13px; letter-spacing:1px; min-height:38px; }
-  body.kdf .themebtn { padding:8px 7px; min-height:38px; font-size:9px; letter-spacing:.5px; }
+  /* header: [WEATHER|FIRES] [◉ GPS] [🧭 EN ROUTE] [☀] — one row at 360-390 px */
+  body.kdf header { gap:5px; padding:0 6px; }
+  body.kdf .hlogo { display:none; }
+  body.kdf .hmeta { gap:5px; flex-wrap:nowrap; }
+  body.kdf .tabs { padding:2px; }
+  body.kdf .tab { padding:7px 8px; font-size:12px; letter-spacing:.8px; }
+  .gpsbtn.compact { font-size:12px; padding:6px 9px; letter-spacing:.5px; min-height:38px; }
+  .kroute-btn { padding:7px 8px; font-size:12px; letter-spacing:.5px; min-height:38px; }
+  body.kdf .themebtn { padding:7px 9px; min-height:38px; font-size:13px; }
+  body.kdf .themebtn .tx { display:none; }
+  /* health strip: short one-liner when all is well */
+  .kh.ok .kh-long { display:none; }
+  .kh.ok .kh-short { display:inline; }
+  .kh.ok { padding-top:3px; padding-bottom:3px; min-height:22px; }
+  /* layer buttons collapse behind ☰ LAYERS */
+  .klayers { display:block; }
+  .kctl { top:52px; left:auto; right:8px; flex-direction:column; align-items:stretch; display:none; max-width:70%; }
+  .kctl.open { display:flex; }
+  .kctl .kbtn { text-align:left; }
+  body.kdf-route-open .klayers { display:none; }
   /* en-route panel drops down from the top, right under the button that opened it */
   .kroute { left:8px; right:8px; width:auto; top:8px; bottom:auto; transform:translateY(-130%); max-height:calc(100% - var(--peek) - 16px); overflow-y:auto; }
   .kroute.open { transform:none; }
