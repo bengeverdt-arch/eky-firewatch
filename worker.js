@@ -157,11 +157,12 @@ export default {
         case '/kdf/incident': response = await handleKdfIncident(url, env, json, err); break;
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
         case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
-        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.3' }); break;
+        case '/mapdata':      response = await handleMapdata(url, CORS, err);           break;
+        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.4' }); break;
         default:
           response = json({
-            name: 'EKY Fire Watch API', version: '2.3',
-            endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/fires', '/firms', '/perimeters', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/health'],
+            name: 'EKY Fire Watch API', version: '2.4',
+            endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/fires', '/firms', '/perimeters', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
           });
       }
     } catch (e) {
