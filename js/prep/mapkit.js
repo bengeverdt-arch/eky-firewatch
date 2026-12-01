@@ -32,9 +32,6 @@ export function tileGrid(lat, lon, boxMi = BOX_MI, z = MAP_Z) {
   };
 }
 
-// Rough size for the button label (EKY z16 topo tiles average ~12 KB)
-export const estimateMB = g => Math.round(g.count * 12.5 / 1024);
-
 async function fetchTile(url, signal) {
   for (let i = 0; i < 3; i++) {
     try {
