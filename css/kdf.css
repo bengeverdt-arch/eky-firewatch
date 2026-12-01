@@ -219,12 +219,12 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
     border-radius:14px 14px 0 0; transform:translateY(calc(100% - var(--peek))); transition:transform .25s ease;
     box-shadow:0 -8px 30px rgba(0,0,0,.45); }
   #kdfSide.up { transform:none; }
-  .kgrab { display:block; width:44px; height:5px; border-radius:3px; background:var(--border2); margin:8px auto 0; }
-  .kside-head { cursor:pointer; padding-top:8px; }
-  /* bigger tap targets */
-  .kchip { padding:9px 11px; font-size:10.5px; }
-  .krow select { padding:8px 8px; font-size:11px; }
-  .krow label { padding:6px 0; }
+  .kgrab { display:block; width:44px; height:5px; border-radius:3px; background:var(--border2); margin:7px auto 0; }
+  .kside-head { cursor:pointer; padding:7px 12px 7px; }
+  #kdfSide:not(.up) .kside-head { border-bottom-color:transparent; }
+  .kchip { padding:6px 8px; font-size:9.5px; }
+  .ktitle select { padding:6px 6px; font-size:11px; }
+  .kcard { padding:9px 12px 9px 15px; }
   .kbtn { padding:11px 12px; font-size:10px; }
   .kd-x { padding:10px 14px; font-size:14px; }
   .kd-link { padding:13px 6px; }
