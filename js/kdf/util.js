@@ -1,6 +1,10 @@
 // ── KDF FIRES page: shared helpers (no DOM, no Leaflet) ──
 
 export const WORKER = 'https://dark-recipe-12d3.bengeverdt.workers.dev';
+// The worker's edge cache is keyed by URL and survives worker deploys. Bump this when a /kdf*
+// response shape changes so the page never reads a pre-deploy cached copy.
+// (Constant per release — never per request, or the 60 s cache stops protecting D1.)
+export const API_V = 1;
 export const DEFAULT_LOC = { lat: 37.129, lon: -84.083, label: 'London, KY (default)', source: 'default' };
 
 // Ongoing = still being worked. Controlled/Out/Closed are not.
