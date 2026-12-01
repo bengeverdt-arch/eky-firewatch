@@ -280,14 +280,18 @@ export async function pollKDF(env) {
       }
     }
 
+    // last_seen_at is refreshed at most hourly — in_feed = 1 already means "in the feed as of
+    // the last successful poll", so rewriting every row every 5 min would only burn D1 writes.
     if (seenUnchanged.length) {
       stmts.push(db.prepare(
-        `UPDATE kdf_incidents SET last_seen_at = ? WHERE number IN (SELECT value FROM json_each(?))`
-      ).bind(now, JSON.stringify(seenUnchanged)));
+        `UPDATE kdf_incidents SET last_seen_at = ?
+          WHERE number IN (SELECT value FROM json_each(?)) AND last_seen_at < ?`
+      ).bind(now, JSON.stringify(seenUnchanged), new Date(t0 - LAST_SEEN_EVERY_MS).toISOString()));
     }
 
-    // Dropped: in our DB as in-feed, but not in today's payload.
-    const inFeedNow = new Set(nums);
+    // Dropped: in our DB as in-feed, but not in today's payload. Features that were present
+    // but unreadable this poll (skippedNumbers) are still in KDF's list — never drop those.
+    const inFeedNow = new Set([...nums, ...skippedNumbers]);
     const gone = rows.filter(r => r.in_feed === 1 && !inFeedNow.has(r.number));
     let skipDrops = false;
     if (total === 0 && gone.length) {
