@@ -127,3 +127,14 @@ export function clearManualLocation() {
   localStorage.removeItem('fwManualLoc');
   DIAG.info('GEO', 'Manual location cleared — requesting GPS');
 }
+
+// GPS toggle: ON → clear any pin and use GPS; OFF → keep pin if any, else London. Caller reloads.
+export function toggleGpsPref() {
+  if (state.locationSource === 'gps') {
+    setGpsPref(false);
+    DIAG.info('GEO', 'GPS turned off');
+  } else {
+    setGpsPref(true);
+    clearManualLocation();
+  }
+}
