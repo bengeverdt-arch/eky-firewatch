@@ -15,8 +15,15 @@
  *  GET /fems-clim?station=&date= → 20-yr ERC/BI history for ±15 days around date
  *  GET /fm-stations?stations=a,b → Dead FM obs + FEMS forecast for many RAWS at once
  *  GET /fm-grid?day=0..6     → WFAS 2.5 km 100-hr dead FM forecast grid, clipped to KY
+ *  GET /kdf[?dropped=1&days=14] → KDF incidents (D1 history, live-feed fallback) — see kdf-worker.js
+ *  GET /kdf/incident?n=      → One KDF incident + its change history
+ *  GET /kdf/health           → KDF poller status
  *  GET /health               → Health check
+ *
+ * CRON: every 5 min → pollKDF() records new/changed/dropped KDF incidents in D1 (env.DB).
  */
+
+import { pollKDF, handleKdf, handleKdfIncident, handleKdfHealth } from './kdf-worker.js';
 
 const DEFAULT_LAT = 37.129;
 const DEFAULT_LON = -84.083;
