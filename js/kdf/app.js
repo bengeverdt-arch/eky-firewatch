@@ -50,7 +50,7 @@ function restoreList() {
 async function renderMaps() {
   const el = document.getElementById('kdfMaps');
   const maps = await savedMaps();
-  kstate.savedMapCount = maps.length;
+  if (kstate.savedMapCount !== maps.length) { kstate.savedMapCount = maps.length; renderHealth(); }
   if (!maps.length) { el.hidden = true; return; }
   el.hidden = false;
   el.innerHTML = '✓ MAPS ON THIS PHONE: ' + maps.map(m => {
