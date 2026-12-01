@@ -28,11 +28,16 @@ const LOOK = {
   nofix:    { cls: 'warn',  txt: '◎ NO GPS FIX · TAP TO RETRY', tip: 'Couldn\'t get a GPS fix — using London, KY for now. Tap to try again.' },
 };
 
+// Short labels for tight headers — color carries the state, the tooltip/title explains it
+const SHORT = { on: '◉ GPS', locating: '◎ GPS…', pin: '📍 PIN', off: '◎ GPS OFF', blocked: '⚠ GPS', nofix: '◎ NO GPS' };
+
 export function renderGpsBtn(el, state, accuracyM) {
   if (!el) return;
   const l = LOOK[state] || LOOK.off;
-  el.className = `gpsbtn ${l.cls}`;
-  el.textContent = l.txt + (state === 'on' && Number.isFinite(accuracyM) && accuracyM < 1000 ? ` ±${Math.round(accuracyM)} m` : '');
+  const compact = el.dataset.compact === '1';
+  el.className = `gpsbtn ${l.cls}${compact ? ' compact' : ''}`;
+  el.textContent = compact ? SHORT[state] || SHORT.off
+    : l.txt + (state === 'on' && Number.isFinite(accuracyM) && accuracyM < 1000 ? ` ±${Math.round(accuracyM)} m` : '');
   el.title = l.tip;
   el.setAttribute('aria-pressed', String(state === 'on'));
   el.dataset.state = state;
