@@ -159,8 +159,8 @@ function startOverlays(bounds) {
   const res = srcs.map(() => null);                                  // null = still waiting
   const ps = srcs.map((s, k) => getLayer(s, bb).then(
     value => { res[k] = { status: 'fulfilled', value }; }, () => { res[k] = { status: 'rejected' }; }));
-  // OSM (Overpass) is often overloaded: once USGS/Census are in, give it only 15 s more
-  const coreThenGrace = Promise.all(ps.filter((_, k) => srcs[k] !== 'osm')).then(() => sleep(15000));
+  // OSM (Overpass) is often overloaded: once USGS/Census are in, give it only 25 s more
+  const coreThenGrace = Promise.all(ps.filter((_, k) => srcs[k] !== 'osm')).then(() => sleep(25000));
   return async ms => {
     await Promise.race([Promise.all(ps), sleep(ms), coreThenGrace]);
     return assembleOverlays(srcs, res.slice());
