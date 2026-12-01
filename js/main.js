@@ -100,7 +100,12 @@ window.toggleMapLayer       = toggleMapLayer;
 window.toggleImagery        = toggleImagery;
 window.enterPinMode         = () => enterPinMode((lat, lon) => { setManualLocation(lat, lon); loadAll(); });
 window.useGPS               = () => { clearManualLocation(); loadAll(); };
-window.toggleGPS            = () => { toggleGpsPref(); loadAll(); };
+window.toggleGPS            = async () => {
+  const s = document.getElementById('gpsBtn')?.dataset.state;
+  if (s !== 'on') primeGpsPrompt();      // turning GPS on: request from inside the tap so the prompt can show
+  if ((s === 'blocked' || s === 'nofix') && await gpsDenied()) { showGpsHelp(() => loadAll()); return; }
+  toggleGpsPref(); loadAll();
+};
 window.toggleRespLog        = toggleRespLog;
 window.toggleRadarPlay      = toggleRadarPlay;
 window.stepRadar            = stepRadar;
