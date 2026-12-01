@@ -232,7 +232,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initMap({ select, background: closeDrawer });
   initList({ select, rerender: render });
   initDrawer({ close: closeDrawer });
-  initEnroute({ select, relocate });
+  initEnroute({ select, relocate, restore: restoreLocation });
   drawMe();
   render();
 
