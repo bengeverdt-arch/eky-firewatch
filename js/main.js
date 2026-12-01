@@ -3,7 +3,7 @@ import { state } from './state.js';
 import { DIAG, openDiag, closeDiag, copyLog, setSplash, dismissSplash } from './diag.js';
 import { fetchNWS } from './wx.js';
 import { fetchFEMS, changeStation } from './fems.js';
-import { fetchForecast } from './forecast.js';
+import { fetchForecast, refreshFrontNote } from './forecast.js';
 import { initLeafletMap, loadFireData, toggleMapLayer, swapBasemap, toggleImagery, enterPinMode, toggleRadarPlay, stepRadar } from './map.js';
 import { resolveLocation, setManualLocation, clearManualLocation, toggleGpsPref, refineGps } from './geo.js';
 import { recalc } from './calc.js';
