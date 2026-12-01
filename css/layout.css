@@ -28,6 +28,8 @@ header{position:sticky;top:0;z-index:200;display:flex;align-items:center;
 .tab:hover{color:var(--text)}
 .tab.on{background:var(--accent);color:#fff;box-shadow:0 0 12px var(--aglow)}
 @media(max-width:760px){.tab{padding:5px 11px;font-size:13px;letter-spacing:1.5px}}
+/* weather header is crowded once the tabs are in — the footer already shows the time */
+@media(max-width:1600px){body:not(.kdf) header .hclock{display:none}}
 .hbadge{display:flex;align-items:center;gap:6px;background:var(--s2);
   border:1px solid var(--border2);border-radius:3px;padding:4px 11px}
 .hblbl{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1.5px}
