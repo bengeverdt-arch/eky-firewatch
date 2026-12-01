@@ -71,7 +71,7 @@ body.kdf header { position:relative; height:var(--khdr); padding:0 18px; z-index
 html.light .kbtn { background:rgba(255,255,255,.94); }
 .kbtn:hover { color:var(--text); }
 .kbtn.act { color:var(--text); border-color:var(--accent); }
-#kdfLegend { position:absolute; z-index:500; left:10px; bottom:90px; background:rgba(17,22,32,.9); border:1px solid var(--border2);
+#kdfLegend { position:absolute; z-index:500; left:10px; bottom:24px; background:rgba(17,22,32,.9); border:1px solid var(--border2);
   border-radius:4px; padding:8px 10px; font-family:var(--mono); font-size:10px; color:var(--muted); }
 html.light #kdfLegend { background:rgba(255,255,255,.94); }
 #kdfLegend .lr { display:flex; align-items:center; gap:7px; margin-top:3px; color:var(--text); }
