@@ -18,6 +18,8 @@ export function initMap({ select, background }) {
   map.getPane('refPane').style.pointerEvents = 'none';
   map.createPane('incPane');
   map.getPane('incPane').style.zIndex = 420;
+  map.createPane('firmsPane'); // satellite dots sit above fire circles so they stay clickable
+  map.getPane('firmsPane').style.zIndex = 430;
 
   basemap = L.layerGroup().addTo(map);
   setBasemap();
