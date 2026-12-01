@@ -23,6 +23,10 @@ export function initMap({ select, background }) {
 
   basemap = L.layerGroup().addTo(map);
   setBasemap();
+  // Fire names only when zoomed in enough to read them; zoomed out it's just circles
+  // (the selected fire keeps its label). Keeps a busy day from turning into a pile of labels.
+  const labelsByZoom = () => map.getContainer().classList.toggle('kdf-hide-labels', map.getZoom() < LABEL_ZOOM);
+  map.on('zoomend', labelsByZoom); labelsByZoom();
   incLayer = L.layerGroup().addTo(map);
   map.on('click', () => onBackground());
   // Map container size changes with the window AND with the health strip wrapping/unwrapping
