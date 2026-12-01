@@ -15,14 +15,17 @@ function renderResp(i) {
       title="Press and hold to ${mark ? 'remove this fire from' : 'add this fire to'} the crew response list (Weather tab, bottom)">
       ${mark ? `✓ RESPONDED · ${fmtDT(new Date(mark))} · hold to undo` : '✓ responded'}</button>`;
   const btn = document.getElementById('kdRespBtn');
+  // Only ever re-draw into the drawer if it still shows THIS fire (the user may have moved on
+  // while a slow save was in flight — never put fire A's button on fire B's card)
+  const stillThisFire = () => document.getElementById('kdfDrawer').dataset.num === i.number && btn.isConnected;
   attachHold(btn, async () => {
     btn.textContent = 'saving…';
     try {
       const fires = await setResponded(i.number, !mark);
       kstate.responded = new Map(fires.map(f => [f.number, f.marked_at]));
     } catch (e) {
-      btn.textContent = `couldn't save (${e.message})`;
-      setTimeout(() => renderResp(i), 2500);
+      if (stillThisFire()) btn.textContent = `couldn't save (${e.message})`;
+      setTimeout(() => { if (stillThisFire()) renderResp(i); }, 2500);
       return;
     }
     if (document.getElementById('kdfDrawer').dataset.num === i.number) renderResp(i);
