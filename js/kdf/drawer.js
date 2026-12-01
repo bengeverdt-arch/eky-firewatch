@@ -23,6 +23,7 @@ function renderResp(i) {
     try {
       const fires = await setResponded(i.number, !mark);
       kstate.responded = new Map(fires.map(f => [f.number, f.marked_at]));
+      kstate.respondedSavedAt = Date.now();
     } catch (e) {
       if (stillThisFire()) btn.textContent = `couldn't save (${e.message})`;
       setTimeout(() => { if (stillThisFire()) renderResp(i); }, 2500);
