@@ -216,11 +216,13 @@ function startGps() {
   if (gpsState !== 'on') setGpsState('locating');
   gpsWatch = navigator.geolocation.watchPosition(p => {
     gpsAcc = p.coords.accuracy;
-    setGpsState('on');
-    if (!(gpsAcc <= 500)) return;  // too coarse to move "you" with
+    // A coarse cell fix (1–3 km, common in rural EKY with no Wi-Fi) is still far better than
+    // London — use it until a good fix exists; after that, ignore coarse ones so "you" doesn't jump.
+    if (!(gpsAcc <= 500) && kstate.me.source === 'gps') return;
     store.set('fwLastGps', JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude, acc: gpsAcc, t: Date.now() }));
-    if (routeActive()) return;     // EN ROUTE's high-accuracy watch owns the position while it's on
+    if (routeActive()) { setGpsState('on'); return; } // EN ROUTE's high-accuracy watch owns the position
     relocate(p.coords.latitude, p.coords.longitude);
+    setGpsState('on');
   }, err => {
     if (err.code === 1) { stopGps(); setGpsState('blocked'); fallBack(); }
     else if (gpsState !== 'on') setGpsState('nofix'); // keep a good earlier fix if we had one
