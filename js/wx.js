@@ -24,14 +24,7 @@ export async function fetchNWS() {
 
   document.getElementById('stName').textContent =
     `${data.station?.name || '—'} (${data.station?.id || '—'})`;
-  // Location heading describes WHERE the data is for, not which station reported it
-  const srcLbl = { gps:'GPS', manual:'Manual' }[state.locationSource] || 'Default';
-  document.getElementById('wxLocName').textContent =
-    state.locationSource === 'gps' ? 'YOUR LOCATION'
-    : state.locationSource === 'manual' ? 'PINNED LOCATION'
-    : 'LONDON, KY';
-  document.getElementById('wxLocSub').textContent =
-    `${state.LAT.toFixed(3)}°N ${Math.abs(state.LON).toFixed(3)}°W · ${srcLbl}`;
+  showLocation();
 
   const ts = data.timestamp ? new Date(data.timestamp) : null;
   if(ts) document.getElementById('hUpdated').textContent =
