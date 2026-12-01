@@ -58,13 +58,16 @@ export function initEnroute(h) {
   });
 }
 
+let lockGen = 0; // only the newest request may keep its lock
 async function requestWakeLock() {
   if (!navigator.wakeLock) return;
+  const gen = ++lockGen;
   try { await wakeLock?.release(); } catch { /* ignore */ }
   wakeLock = null;
   try {
     const lock = await navigator.wakeLock.request('screen');
-    if (!active || gpsFatal) { lock.release().catch(() => {}); return; } // turned off while we waited
+    // turned off, superseded, or another request already won while we waited → give it back
+    if (!active || gpsFatal || gen !== lockGen || wakeLock) { lock.release().catch(() => {}); return; }
     wakeLock = lock;
     lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
   } catch { wakeLock = null; }
