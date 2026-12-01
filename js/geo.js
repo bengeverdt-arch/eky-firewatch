@@ -48,8 +48,11 @@ function gpsPosition() {
   return new Promise(resolve => {
     if (!navigator.geolocation) return resolve(null);
     navigator.geolocation.getCurrentPosition(
-      pos => resolve(pos),
-      err => { DIAG.warn('GEO', `GPS unavailable (${err.message}) — using London KY default`); resolve(null); },
+      pos => { gpsFail = null; gpsAcc = pos.coords.accuracy; resolve(pos); },
+      err => {
+        gpsFail = err.code === 1 ? 'blocked' : 'nofix';
+        DIAG.warn('GEO', `GPS unavailable (${err.message}) — using London KY default`); resolve(null);
+      },
       { timeout: 10000, maximumAge: 60000 }
     );
   });
