@@ -156,22 +156,26 @@ async function fetchFeedOnce(timeoutMs) {
     try { return JSON.parse(text); }
     catch { throw new FeedError(`KDF feed is not JSON (starts "${text.slice(0, 60).replace(/\s+/g, ' ')}")`); }
   } catch (e) {
-    if (e.name === 'AbortError') throw new FeedError(`KDF feed timed out after ${FETCH_TIMEOUT_MS / 1000}s`);
+    if (e.name === 'AbortError') throw new FeedError(`KDF feed timed out after ${timeoutMs / 1000}s`);
     throw e;
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function fetchKdfFeed() {
+// Cron uses the patient defaults (3 tries, 20 s each). Page requests pass a quick policy so
+// a hung KDF server can't make the map wait a minute.
+export async function fetchKdfFeed({ waits = RETRY_WAITS_MS, timeoutMs = FETCH_TIMEOUT_MS } = {}) {
   let last;
-  for (const wait of RETRY_WAITS_MS) {
+  for (const wait of waits) {
     if (wait) await new Promise(r => setTimeout(r, wait));
-    try { return parseFeed(await fetchFeedOnce()); }
+    try { return parseFeed(await fetchFeedOnce(timeoutMs)); }
     catch (e) { last = e; }
   }
   throw last;
 }
+const QUICK_FETCH = { waits: [0], timeoutMs: 8000 };
+const LAST_SEEN_EVERY_MS = 3600e3; // bump last_seen_at at most hourly (keeps D1 writes low)
 
 async function versionHash(rec) {
   const s = JSON.stringify(TRACKED.map(k => rec[k] ?? null));
