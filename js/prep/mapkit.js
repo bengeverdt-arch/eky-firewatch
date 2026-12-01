@@ -88,7 +88,9 @@ const ARC_SRC = {
   pri:   ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2', 'NAME'],
   rail:  ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/9', 'NAME'],
 };
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'];
+const OVERLAY_WAIT_MS = 60000;   // after the tiles finish, wait at most this long for roads/streams, then ship what arrived
 const osmQuery = ([w, s, e, n]) => `[out:json][timeout:25];(` +
   `way["highway"~"^(track|path|bridleway)$"](${s},${w},${n},${e});` +
   `way["highway"="service"]["service"!~"parking_aisle|driveway|drive-through"](${s},${w},${n},${e});` +
