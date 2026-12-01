@@ -39,16 +39,18 @@
     <div class="kside-head" id="kdfSideHead">
       <div class="ktitle">
         <span>FIRES <span class="kcount" id="kdfCount">—</span></span>
-        <select id="kdfSort" aria-label="Sort fires">
-          <option value="near">Nearest</option>
-          <option value="new">Newest</option>
-          <option value="size">Largest</option>
-        </select>
+        <span class="ktools">
+          <label class="kchip kchip-drop" id="kdfDroppedLbl" title="Also show fires that left KDF's public list in the last 2 weeks (greyed out)">
+            <input type="checkbox" id="kdfDropped" hidden>+ DROPPED</label>
+          <select id="kdfSort" aria-label="Sort fires">
+            <option value="near">Nearest</option>
+            <option value="new">Newest</option>
+            <option value="size">Largest</option>
+          </select>
+        </span>
       </div>
       <div class="kchiprow">
         <div class="kchips" id="kdfChips"></div>
-        <label class="kchip kchip-drop" id="kdfDroppedLbl" title="Also show fires that left KDF's public list in the last 2 weeks (greyed out)">
-          <input type="checkbox" id="kdfDropped" hidden>+ DROPPED</label>
       </div>
       <div class="kfrom" id="kdfFrom"></div>
     </div>
