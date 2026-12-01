@@ -37,8 +37,11 @@ function haverMi(lat1, lon1, lat2, lon2) {
 
 async function getUserElevation(lat, lon) {
   try {
+    // units=Feet: the service defaults to METERS (227.8 vs 747 ft at 37.6,-83.7), and RAWS
+    // station elevations here are feet. 3 s cap so a slow USGS can't hold up the whole page.
     const res = await fetch(
-      `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&wkid=4326&includeDate=false`
+      `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&wkid=4326&units=Feet&includeDate=false`,
+      { signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined }
     );
     if (!res.ok) return null;
     const d = await res.json();
