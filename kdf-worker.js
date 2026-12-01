@@ -68,19 +68,21 @@ function normNumber(v) {
   return /^[\w-]{1,40}$/.test(s) ? s : null;
 }
 
+// Errors carry the Number when we have one, so the poller knows the incident is still in the
+// feed (just unreadable this time) and must not record it as dropped.
 function normalizeFeature(f) {
   const p = f?.properties;
   if (!p || typeof p !== 'object') return { error: 'feature has no properties' };
   const number = normNumber(p.Number);
   if (!number) return { error: 'missing/invalid Number' };
   const status = str(p.Status);
-  if (!status) return { error: `#${number} missing Status` };
+  if (!status) return { error: `#${number} missing Status`, number };
 
   const g = f.geometry;
-  if (!g || g.type !== 'Point' || !Array.isArray(g.coordinates)) return { error: `#${number} geometry is not a Point` };
+  if (!g || g.type !== 'Point' || !Array.isArray(g.coordinates)) return { error: `#${number} geometry is not a Point`, number };
   const lon = num(g.coordinates[0]), lat = num(g.coordinates[1]);
   if (lat == null || lon == null || lat < KY_BBOX.s || lat > KY_BBOX.n || lon < KY_BBOX.w || lon > KY_BBOX.e)
-    return { error: `#${number} coordinates missing or outside Kentucky` };
+    return { error: `#${number} coordinates missing or outside Kentucky`, number };
 
   return { rec: {
     number,
