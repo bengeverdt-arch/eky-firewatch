@@ -100,7 +100,8 @@ export function openDrawer(i) {
          title="Goes to the center of KDF's blurred area — not the fire itself">DIRECTIONS TO APPROX. AREA ↗</a>
     </div>
     <div class="kd-disc">KDF blurs fire locations about ${radiusMi} mi on purpose. The fire is somewhere inside the circle,
-      not at its center. Get the exact location and your assignment from dispatch.</div>`;
+      not at its center. Get the exact location and your assignment from dispatch.</div>
+    <div class="kd-resp" id="kdResp" hidden></div>`;
   d.classList.add('open');
   document.body.classList.add('kdf-drawer-open');
   // Only jump to the top when a different fire is opened — not on the 2-minute refresh
