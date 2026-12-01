@@ -195,7 +195,12 @@ window.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('bFit').addEventListener('click', () => fitAll(sortedVisible()));
   const dropped = document.getElementById('kdfDropped');
   dropped.checked = kstate.showDropped;
-  dropped.addEventListener('change', () => { kstate.showDropped = dropped.checked; saveFilters(); load(); });
+  document.body.classList.toggle('kdf-show-dropped', kstate.showDropped);
+  dropped.addEventListener('change', () => {
+    kstate.showDropped = dropped.checked;
+    document.body.classList.toggle('kdf-show-dropped', kstate.showDropped);
+    saveFilters(); render(); load();
+  });
 
   initLocation();
   initMap({ select, background: closeDrawer });
