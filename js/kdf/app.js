@@ -210,9 +210,11 @@ function startGps() {
   if (gpsState !== 'on') setGpsState('locating');
   gpsWatch = navigator.geolocation.watchPosition(p => {
     gpsAcc = p.coords.accuracy;
-    store.set('fwLastGps', JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude, acc: gpsAcc, t: Date.now() }));
-    relocate(p.coords.latitude, p.coords.longitude);
     setGpsState('on');
+    if (!(gpsAcc <= 500)) return;  // too coarse to move "you" with
+    store.set('fwLastGps', JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude, acc: gpsAcc, t: Date.now() }));
+    if (routeActive()) return;     // EN ROUTE's high-accuracy watch owns the position while it's on
+    relocate(p.coords.latitude, p.coords.longitude);
   }, err => {
     if (err.code === 1) { stopGps(); setGpsState('blocked'); fallBack(); }
     else if (gpsState !== 'on') setGpsState('nofix'); // keep a good earlier fix if we had one
