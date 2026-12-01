@@ -35,12 +35,21 @@ function describe(e, isFirst) {
     return lines;
   }
   if (e.change_type === 'returned') lines.push(`Back on KDF's public list`);
-  const f = new Set(e.changed_fields || []);
-  if (f.has('status'))    lines.push(`Status ${esc(e.prev_status || '—')} → <b>${esc(e.status || '—')}</b>`);
-  if (f.has('size'))      lines.push(`Size ${fmtAcres(e.prev_size)} → <b>${fmtAcres(e.size)} ac</b>`);
-  if (f.has('contained')) lines.push(`Containment ${fmtNum(e.prev_contained)}% → <b>${fmtNum(e.contained)}%</b>`);
-  if (f.has('resources')) lines.push(`Resources ${fmtNum(e.prev_resources)} → <b>${fmtNum(e.resources)}</b>`);
-  const other = [...new Set([...f].map(k => FIELD_LABEL[k]).filter(Boolean))];
+  const f = new Set(Array.isArray(e.changed_fields) ? e.changed_fields : []);
+  // "X → Y", or "first reported: Y" / "no longer reported" when one side is missing
+  const chg = (label, prev, cur, fmt, unit) => {
+    if (prev == null && cur == null) return null;
+    if (prev == null) return `${label} first reported: <b>${fmt(cur)}${unit}</b>`;
+    if (cur == null)  return `${label} no longer reported (was ${fmt(prev)}${unit})`;
+    return `${label} ${fmt(prev)}${unit} → <b>${fmt(cur)}${unit}</b>`;
+  };
+  const txt = v => esc(v);
+  if (f.has('status'))    lines.push(chg('Status', e.prev_status, e.status, txt, ''));
+  if (f.has('size'))      lines.push(chg('Size', e.prev_size, e.size, fmtAcres, ' ac'));
+  if (f.has('contained')) lines.push(chg('Containment', e.prev_contained, e.contained, fmtNum, '%'));
+  if (f.has('resources')) lines.push(chg('Resources', e.prev_resources, e.resources, fmtNum, ''));
+  for (let k = lines.length - 1; k >= 0; k--) if (lines[k] == null) lines.splice(k, 1);
+  const other = [...new Set([...f].filter(k => Object.hasOwn(FIELD_LABEL, k)).map(k => FIELD_LABEL[k]))];
   if (other.length) lines.push(`KDF changed the ${other.join(', ')}`);
   if (!lines.length) lines.push('KDF updated the record');
   return lines;
