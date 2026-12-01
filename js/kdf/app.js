@@ -7,7 +7,6 @@ import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
-import { initOffline } from '../offline.js';
 import { savedMaps } from './mapbtn.js';
 
 // Crew response log state for the drawer's "✓ responded" control
