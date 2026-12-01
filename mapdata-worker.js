@@ -11,10 +11,24 @@ const ARC = {
   pri:   ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2', 'NAME'],
   rail:  ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/9', 'NAME'],
 };
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
+  'https://overpass.private.coffee/api/interpreter'];
 const UA = 'EKY-FireWatch/2.4 (cloudflare-worker; offline map kit)';
+// Must finish inside the client's 55 s relay timeout, or the client gives up and nothing gets cached
+const OSM_BUDGET_MS = 48000, ARC_TIMEOUT_MS = 45000;
 
-// KY + a margin; at most ~0.3° per side (a 9 mi box is ~0.17° wide)
+// Check only the first byte and the last 2 KB, return the raw bytes — no full-body decode (free-plan CPU)
+async function bodyCheck(r, badTail) {
+  const buf = await r.arrayBuffer();
+  const b = new Uint8Array(buf);
+  if (b[0] !== 0x7B) return null;                                            // not "{"
+  const head = new TextDecoder().decode(b.subarray(0, 12));
+  const tail = new TextDecoder().decode(b.subarray(Math.max(0, b.length - 2000)));
+  if (head.startsWith('{"error"') || (badTail && badTail.test(tail))) return null;
+  return buf;
+}
+
+// KY + a margin; at most 0.2° per side (a 9 mi box is ~0.17° wide)
 function parseBbox(s) {
   const b = String(s || '').split(',').map(Number);
   if (b.length !== 4 || b.some(v => !Number.isFinite(v))) return null;
