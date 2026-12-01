@@ -118,6 +118,7 @@ async function store(i, file) {
       'Content-Type': 'application/pdf', 'Content-Length': String(file.size), 'X-Built': new Date().toISOString() } }));
     navigator.storage?.persist?.().catch(() => {});
     await trimSaved();
+    dispatchEvent(new Event('fw-maps-changed'));                     // "Maps on this phone" line
     return path;
   } catch { return null; }                                           // quota etc. → blob link still works this visit
 }
