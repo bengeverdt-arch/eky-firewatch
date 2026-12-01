@@ -7,14 +7,15 @@
 html.light { --st-controlled:#5f6d92; --st-reported:#d4b800; }
 
 html, body.kdf { height:100%; }
-body.kdf { overflow:hidden; }
+/* column layout: header + strip take what they need (the strip may wrap on phones), map gets the rest */
+body.kdf { overflow:hidden; display:flex; flex-direction:column; min-height:100%; }
 body.kdf::after { display:none; } /* grid texture would sit over the map */
-body.kdf header { position:relative; height:var(--khdr); padding:0 18px; z-index:1000; }
+body.kdf header { position:relative; flex:0 0 var(--khdr); height:var(--khdr); padding:0 18px; z-index:1000; }
 
 /* ── health strip ── */
-.kh { height:var(--kstrip); display:flex; align-items:center; gap:8px; padding:0 18px;
-  font-family:var(--mono); font-size:10.5px; letter-spacing:.6px; background:var(--s1);
-  border-bottom:1px solid var(--border); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; position:relative; z-index:900; }
+.kh { flex:0 0 auto; min-height:var(--kstrip); display:flex; align-items:center; gap:8px; padding:6px 18px;
+  font-family:var(--mono); font-size:10.5px; letter-spacing:.6px; line-height:1.4; background:var(--s1);
+  border-bottom:1px solid var(--border); position:relative; z-index:900; }
 .kh b { font-weight:400; color:var(--amber); }
 .kh-dot { flex:0 0 8px; height:8px; border-radius:50%; background:currentColor; box-shadow:0 0 7px currentColor; }
 .kh.ok   { color:var(--green); }
