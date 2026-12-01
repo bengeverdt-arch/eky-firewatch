@@ -174,7 +174,7 @@ function assembleOverlays(srcs, res) {
     { name: 'Trails/paths (OSM)',  lines: osmBy(t => t.highway !== 'track' && t.highway !== 'service'), style: { rgb: [0.5, 0, 0.75], w: 2.6, dash: [3, 5], halo: 5.2 } },
   ].filter(l => l.lines.length);
   out.failed = [['streams', 'nhd'], ['roads', 'roads'], ['highways', 'sec'], ['tracks/trails', 'osm']]
-    .filter(([, k]) => res[srcs.indexOf(k)].status !== 'fulfilled').map(([label]) => label);
+    .filter(([, k]) => res[srcs.indexOf(k)]?.status !== 'fulfilled').map(([label]) => label);
   return out;
 }
 
