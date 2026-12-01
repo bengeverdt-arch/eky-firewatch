@@ -1,6 +1,22 @@
 // ── KDF FIRES page: incident detail drawer ──
 import { kstate } from './state.js';
-import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal } from './util.js';
+import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal, API_V } from './util.js';
+import { loadHistory, renderHistory, renderHistoryError } from './history.js';
+
+// Fill the HISTORY section without blocking the drawer. Skips if the user has moved on to a
+// different fire by the time the request returns.
+async function fillHistory(i) {
+  const el = document.getElementById('kdHistory');
+  if (!el) return;
+  try {
+    const data = await loadHistory(i.number, API_V);
+    const now = document.getElementById('kdHistory');
+    if (now && document.getElementById('kdfDrawer').dataset.num === i.number) renderHistory(now, i, data);
+  } catch (e) {
+    const now = document.getElementById('kdHistory');
+    if (now && document.getElementById('kdfDrawer').dataset.num === i.number) renderHistoryError(now, e.message);
+  }
+}
 
 let onClose = () => {};
 export function initDrawer({ close }) {
