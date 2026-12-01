@@ -73,6 +73,7 @@ async function requestWakeLock() {
   } catch { wakeLock = null; }
 }
 function releaseWakeLock() {
+  lockGen++; // cancels any request still in flight
   const l = wakeLock; wakeLock = null;
   try { l?.release(); } catch { /* ignore */ }
 }
