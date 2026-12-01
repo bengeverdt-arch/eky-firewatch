@@ -308,12 +308,12 @@ export const mapFileName = fire =>
 export async function buildFireMap(fire, { onProgress = () => {}, signal } = {}) {
   const t0 = performance.now();
   const g = tileGrid(fire.lat, fire.lon);
-  const ovP = fetchOverlays(g.bounds);                              // in parallel with tiles
-  const tiles = await fetchTiles(g, (done, total) => onProgress({ stage: 'tiles', done, total }), signal);
+  const overlaysWithin = startOverlays(g.bounds);                   // in parallel with tiles
+  const tiles = await fetchTiles(g, (done, total, pass) => onProgress({ stage: pass || 'tiles', done, total }), signal);
   const missing = tiles.filter(t => !t.bytes).length;
   if (missing > tiles.length * 0.25) throw new Error(`USGS map server not answering (${missing}/${tiles.length} pieces missing)`);
   onProgress({ stage: 'overlays' });
-  const overlays = await ovP;
+  const overlays = await overlaysWithin(OVERLAY_WAIT_MS);
   onProgress({ stage: 'pdf' });
   const blob = await writePdf(g, tiles, overlays, fire);
   const file = new File([blob], mapFileName(fire), { type: 'application/pdf' });
