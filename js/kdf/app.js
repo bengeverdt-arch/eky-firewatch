@@ -6,6 +6,18 @@ import { initList, renderChips, renderList, sortedVisible } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn } from '../gpsbtn.js';
+import { fetchResponded } from '../responded.js';
+
+// Crew response log state for the drawer's "✓ responded" control
+async function loadResponded() {
+  try {
+    const fires = await fetchResponded();
+    kstate.responded = new Map(fires.map(f => [f.number, f.marked_at]));
+    kstate.respondedOk = true;
+  } catch {
+    kstate.respondedOk = false; // hides the control rather than showing a broken one
+  }
+}
 
 const REFRESH_MS = 2 * 60 * 1000; // worker caches /kdf 60 s; the poller updates every 5 min
 // Health thresholds (minutes since the last successful poll). Poller runs every 5 min.
