@@ -276,9 +276,8 @@ function tick() {
 
 // ── Boot ──
 window.addEventListener('DOMContentLoaded', async () => {
+  // Day/night is chosen on the Weather page only (no room in this header); this page follows it
   if (store.get('fwTheme') === 'light') document.documentElement.classList.add('light');
-  applyThemeButton();
-  document.getElementById('themeBtn').addEventListener('click', toggleTheme);
   document.getElementById('gpsBtn').addEventListener('click', toggleGps);
   document.getElementById('bFirms').addEventListener('click', e => toggleFirms(e.currentTarget));
   document.getElementById('bPerim').addEventListener('click', e => togglePerim(e.currentTarget));
