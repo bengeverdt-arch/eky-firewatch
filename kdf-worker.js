@@ -343,7 +343,8 @@ export async function pollKDF(env) {
 
   } catch (e) {
     // Fail loudly: record the failure (if we can), log it, and rethrow so the Cron run is
-    // marked failed in the Cloudflare dashboard. Nothing about incidents was written.
+    // marked failed in the Cloudflare dashboard. A fetch/validation/main-batch failure means
+    // no incident writes happened (the batch is all-or-nothing).
     console.error(`[KDF] POLL FAILED: ${e.message}`);
     try {
       await env.DB?.prepare(
