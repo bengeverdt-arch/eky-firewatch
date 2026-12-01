@@ -137,6 +137,26 @@ export async function resolveLocation() {
     haverMi(prev.lat, prev.lon, state.LAT, state.LON) > 0.5;
   state.located = true;
   if (moved) await selectRaws();
+  return { refine };
+}
+
+// Background GPS check after a load that used the cached fix.
+// Returns true if the caller should reload (moved > 0.5 mi, or GPS is now blocked).
+export async function refineGps() {
+  if (state.locationSource !== 'gps') return false;
+  const pos = await gpsPosition();
+  if (!pos) {
+    if (gpsFail === 'blocked') {                // permission revoked → stop pretending we have GPS
+      try { localStorage.removeItem(LAST_KEY); } catch { /* ignore */ }
+      return true;
+    }
+    gpsButton('on');                            // no fresh fix; keep the recent one
+    return false;
+  }
+  const d = haverMi(state.LAT, state.LON, pos.coords.latitude, pos.coords.longitude);
+  gpsButton('on');
+  if (d > 0.5) { DIAG.info('GEO', `Moved ${d.toFixed(1)} mi since last fix — reloading`); return true; }
+  return false;
 }
 
 // ── Manual location (pin-drop) ──
