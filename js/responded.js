@@ -1,0 +1,46 @@
+// ── Crew response log: shared by the Fires page (mark) and the Weather page (list) ──
+// One shared list in the worker's database. No passcode (user's call) — marking is a deliberate
+// press-and-hold so a casual tap does nothing.
+
+const WORKER = 'https://dark-recipe-12d3.bengeverdt.workers.dev';
+export const HOLD_MS = 1500;
+
+export async function fetchResponded(timeoutMs = 12000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${WORKER}/kdf/responded`, { signal: ctl.signal, cache: 'no-store' });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d || d.error || !Array.isArray(d.fires)) throw new Error(d?.message || `HTTP ${res.status}`);
+    return d.fires;
+  } finally { clearTimeout(t); }
+}
+
+// Form-encoded POST = a "simple" CORS request (no preflight)
+export async function setResponded(number, on) {
+  const res = await fetch(`${WORKER}/kdf/responded`, {
+    method: 'POST', cache: 'no-store',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ n: number, on: on ? '1' : '0' }).toString(),
+  });
+  const d = await res.json().catch(() => null);
+  if (!res.ok || !d || d.error || !Array.isArray(d.fires)) throw new Error(d?.message || `HTTP ${res.status}`);
+  return d.fires;
+}
+
+// Press-and-hold: onDone fires only after HOLD_MS of continuous press. The element gets class
+// 'holding' while pressed (CSS animates a fill over HOLD_MS). Moving off / lifting early cancels.
+export function attachHold(el, onDone) {
+  let timer = null;
+  const cancel = () => { clearTimeout(timer); timer = null; el.classList.remove('holding'); };
+  el.addEventListener('pointerdown', e => {
+    if (e.button > 0) return;
+    e.preventDefault();
+    cancel();
+    el.classList.add('holding');
+    timer = setTimeout(() => { timer = null; el.classList.remove('holding'); onDone(); }, HOLD_MS);
+  });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, cancel));
+  el.addEventListener('contextmenu', e => e.preventDefault()); // long-press menu on phones
+  el.addEventListener('click', e => e.preventDefault());       // a plain tap does nothing
+}
