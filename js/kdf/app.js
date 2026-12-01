@@ -10,8 +10,11 @@ import { fetchResponded } from '../responded.js';
 
 // Crew response log state for the drawer's "✓ responded" control
 async function loadResponded() {
+  const started = Date.now();
   try {
     const fires = await fetchResponded();
+    // A save made after this request started is newer than what we just got — keep it
+    if ((kstate.respondedSavedAt || 0) > started) return;
     kstate.responded = new Map(fires.map(f => [f.number, f.marked_at]));
     kstate.respondedOk = true;
   } catch {
