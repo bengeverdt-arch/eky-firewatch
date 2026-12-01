@@ -89,7 +89,7 @@ html.light #kdfLegend { background:rgba(255,255,255,.94); }
 .kdf-pnote { color:#888; font-size:10px; }
 
 /* ── detail drawer ── */
-#kdfDrawer { position:absolute; z-index:700; top:10px; left:10px; width:370px; max-height:calc(100% - 20px); overflow-y:auto;
+#kdfDrawer { position:absolute; z-index:1100; /* above Leaflet's control corners (z 1000) */ top:10px; left:10px; width:370px; max-height:calc(100% - 20px); overflow-y:auto;
   background:var(--s1); border:1px solid var(--border2); border-top:4px solid var(--c, var(--accent)); border-radius:6px;
   box-shadow:0 10px 40px rgba(0,0,0,.5); transform:translateX(calc(-100% - 30px)); transition:transform .25s ease; visibility:hidden; }
 #kdfDrawer.open { transform:none; visibility:visible; }
