@@ -82,7 +82,7 @@ async function load() {
   if (loading) return;
   loading = true;
   try {
-    const d = await fetchJSON('/kdf');
+    const d = await fetchJSON(`/kdf?v=${API_V}`);
     if (!Array.isArray(d.features)) throw new Error('bad response');
     kstate.incidents = d.features.map(normalize).filter(Boolean);
     kstate.meta = d.meta || null;
