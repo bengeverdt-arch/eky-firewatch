@@ -5,16 +5,18 @@ import { loadHistory, renderHistory, renderHistoryError } from './history.js';
 
 // Fill the HISTORY section without blocking the drawer. Skips if the user has moved on to a
 // different fire by the time the request returns.
-async function fillHistory(i) {
+// On a refresh of the same fire (keepOnError), a failed fetch keeps the last good timeline.
+async function fillHistory(i, keepOnError) {
   const el = document.getElementById('kdHistory');
   if (!el) return;
+  const stillThisFire = () => document.getElementById('kdfDrawer').dataset.num === i.number;
   try {
     const data = await loadHistory(i.number, API_V);
     const now = document.getElementById('kdHistory');
-    if (now && document.getElementById('kdfDrawer').dataset.num === i.number) renderHistory(now, i, data);
+    if (now && stillThisFire()) renderHistory(now, i, data);
   } catch (e) {
     const now = document.getElementById('kdHistory');
-    if (now && document.getElementById('kdfDrawer').dataset.num === i.number) renderHistoryError(now, e.message);
+    if (now && stillThisFire() && !keepOnError) renderHistoryError(now, e.message);
   }
 }
 
