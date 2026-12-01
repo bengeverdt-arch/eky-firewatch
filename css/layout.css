@@ -93,6 +93,9 @@ footer{position:relative;z-index:1;margin:0 24px 20px;display:flex;flex-directio
      and the whole page scrolls sideways on phones */
   main{grid-template-columns:minmax(0,1fr);padding:12px}
   main > *{min-width:0}
+  .kymap-section .ph{flex-wrap:wrap;gap:8px}
+  .map-controls{flex-wrap:wrap}
+  .mlayer{padding:7px 10px} /* bigger tap targets */
   .wxp,.dangp,.fcastp{grid-column:1;grid-row:auto}
   .kymap-section{grid-column:1}
   .fcastgrid{grid-template-columns:repeat(2,1fr)}
