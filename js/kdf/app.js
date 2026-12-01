@@ -20,7 +20,7 @@ function normalize(f) {
   const status = KNOWN_STATUSES.find(s => s.toLowerCase() === raw.toLowerCase()) || raw;
   return {
     number: String(p.number), code: p.code, name: p.name || 'Unnamed', status,
-    ongoing: ONGOING.has(status),
+    ongoing: ONGOING.has(status) && p.in_feed !== 0, // a fire that left KDF's list isn't "ongoing" for us
     county: p.county, branch: p.branch, unit: p.protecting_unit,
     discovered: toDate(p.discovered_at || p.reported_at), statusAt: toDate(p.status_updated_at),
     sourceUpdated: toDate(p.source_updated_at), firstSeen: toDate(p.first_seen_at),
