@@ -188,5 +188,11 @@ async function share(i) {
   }
 }
 
+// Fire numbers with a map saved on this phone, newest first (reads storage only — works offline)
+export async function savedMaps() {
+  if (!window.caches) return [];
+  try { return (await savedEntries()).map(e => ({ number: e.num, built: e.built })); } catch { return []; }
+}
+
 export function mapSectionHTML() { return '<div class="kd-sec" id="kdMap"></div>'; }
 export function renderMapSection(i) { render(i); }
