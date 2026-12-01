@@ -135,7 +135,7 @@ html.light #kdfLegend { background:rgba(255,255,255,.94); }
   .kctl { left:10px; right:10px; max-width:none; justify-content:flex-start; }
   .kbtn { padding:8px 9px; font-size:9.5px; }
   #kdfLegend { display:none; }
-  .leaflet-bottom.leaflet-left { bottom:66px; }
+  .leaflet-bottom { bottom:66px; } /* keep zoom/scale/credits above the collapsed sheet */
   #kdfDrawer { left:0; right:0; top:auto; bottom:0; width:auto; max-height:80%; border-radius:14px 14px 0 0;
     transform:translateY(110%); z-index:850; }
   #kdfDrawer.open { transform:none; }
