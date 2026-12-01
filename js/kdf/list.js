@@ -62,7 +62,8 @@ export function renderList(list) {
       <span class="kc-line"><span class="kpill" style="--c:${statusColor(i.status)}">${esc(i.status.toUpperCase())}</span>
         ${fmtAcres(i.size)} ac · ${i.contained != null ? `${Math.round(i.contained)}% contained` : 'containment —'}</span>
       <span class="kc-line">${esc(i.county || '—')} Co · ${esc(i.branch || '—')} branch · found ${ago(i.discovered)}</span>
-    </button>`).join('');
+      ${i.inFeed ? '' : `<span class="kc-line kc-gone">Left KDF's public list ${fmtDT(i.droppedAt)} — last status shown</span>`}
+    </button>`).join('') + droppedNote;
 }
 
 export function initList({ select, rerender }) {
