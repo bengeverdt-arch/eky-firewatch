@@ -153,6 +153,7 @@ export default {
         case '/kdf':          response = await handleKdf(url, env, json, err);         break;
         case '/kdf/incident': response = await handleKdfIncident(url, env, json, err); break;
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
+        case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
         case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.3' }); break;
         default:
           response = json({
