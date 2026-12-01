@@ -10,6 +10,20 @@ let gpsFail = null;   // 'blocked' | 'nofix' | null — why the last GPS attempt
 let gpsAcc  = null;   // accuracy (m) of the last GPS fix
 function gpsButton(stateName) { renderGpsBtn(document.getElementById('gpsBtn'), stateName, gpsAcc); }
 
+// Last good GPS fix, so the page can load data immediately instead of waiting up to 10 s for
+// a fresh fix. A fresh fix is then taken in the background (refineGps).
+const LAST_KEY = 'fwLastGps', LAST_MAX_MS = 30 * 60000;
+function saveLastFix(pos) {
+  try { localStorage.setItem(LAST_KEY, JSON.stringify({ lat: pos.coords.latitude, lon: pos.coords.longitude, acc: pos.coords.accuracy, t: Date.now() })); } catch { /* ignore */ }
+}
+function lastFix() {
+  try {
+    const f = JSON.parse(localStorage.getItem(LAST_KEY) || 'null');
+    if (f && typeof f.lat === 'number' && typeof f.lon === 'number' && Date.now() - f.t < LAST_MAX_MS) return f;
+  } catch { /* ignore */ }
+  return null;
+}
+
 const DEFAULT_LOC = { lat: 37.129, lon: -84.083 }; // London, KY
 
 function haverMi(lat1, lon1, lat2, lon2) {
