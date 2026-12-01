@@ -30,35 +30,35 @@ export async function loadAll() {
   DIAG.info('MAIN', `Load started at ${new Date().toISOString()}`);
   DIAG.info('MAIN', `User agent: ${navigator.userAgent.substring(0,80)}`);
 
+  // No splash screen: every panel shows its own "Loading…" and fills in as soon as its data
+  // arrives. Everything that can run in parallel does.
+  const safe = (label, p) => Promise.resolve(p).catch(e => DIAG.err(label, 'Load failed', e.message));
+  let refine = false;
   try {
-    // Resolve location FIRST so every fetch below uses the right coordinates/RAWS
-    setSplash('LOCATING...', 5);
-    await resolveLocation();
+    // Fire map layers don't depend on location — start them immediately
+    const mapP = state.kyMap ? safe('MAP', loadFireData()) : Promise.resolve();
 
-    setSplash('FETCHING NWS WEATHER...', 10);
-    await fetchNWS();
+    // Location next (uses the last GPS fix if recent, so this is usually instant)
+    ({ refine } = (await resolveLocation()) || {});
 
-    setSplash('FETCHING FEMS RAWS DATA...', 40);
-    await fetchFEMS();
+    fetchFireBrief(); // non-blocking
+    const wxP   = safe('NWS',  fetchNWS());
+    const femsP = safe('FEMS', fetchFEMS(wxP));   // fallback estimate waits for wxP internally
+    const fcP   = safe('FCST', fetchForecast());
 
-    setSplash('FETCHING 5-DAY FORECAST...', 60);
-    await fetchForecast();
-
-    setSplash('LOADING FIRE MAP...', 80);
-    if(state.kyMap) await loadFireData();
-
-    setSplash('LOADING FIRE BRIEF...', 92);
-    fetchFireBrief(); // non-blocking — don't await, let it load async
-
-    recalc();
+    await wxP;
+    refreshFrontNote(); recalc();
+    await Promise.all([femsP, fcP, mapP]);
+    refreshFrontNote(); recalc();
     DIAG.info('MAIN','Load complete');
   } catch (e) {
     DIAG.err('MAIN', 'Load failed', e.message);
   } finally {
     if(btn) btn.classList.remove('spin');
     loading = false;
-    dismissSplash();
   }
+  // Loaded with a cached GPS fix → take a fresh one now; reload only if we actually moved
+  if (refine && await refineGps()) loadAll();
 }
 
 // ── Theme toggle ──
