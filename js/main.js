@@ -43,6 +43,7 @@ export async function loadAll() {
 
     // Location next (uses the last GPS fix if recent, so this is usually instant)
     ({ refine } = (await resolveLocation()) || {});
+    showLocation();
 
     fetchFireBrief(); // non-blocking
     const wxP   = safe('NWS',  fetchNWS());
