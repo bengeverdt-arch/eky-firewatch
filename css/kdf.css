@@ -135,7 +135,7 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .kd-disc { padding:4px 16px 14px; font-family:var(--mono); font-size:9.5px; color:var(--amber); opacity:.8; line-height:1.5; }
 
 /* ── EN ROUTE ── */
-.kroute-btn { position:absolute; z-index:950; right:12px; bottom:104px; font-family:var(--cond); font-weight:800; font-size:16px;
+.kroute-btn { position:absolute; z-index:950; right:12px; bottom:124px; font-family:var(--cond); font-weight:800; font-size:16px;
   letter-spacing:2px; padding:12px 18px; border-radius:6px; cursor:pointer; color:#fff; background:var(--accent); border:none;
   box-shadow:0 4px 18px rgba(255,69,0,.45); }
 .kroute-btn.act { background:var(--s2); color:var(--accent); border:2px solid var(--accent); }
