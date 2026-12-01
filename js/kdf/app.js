@@ -207,7 +207,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   await load();
   const linked = hashNumber();
   if (linked && kstate.incidents.some(i => i.number === linked)) select(linked, true);
-  else fitAll(sortedVisible());
+  else { if (linked) setHash(null); fitAll(sortedVisible()); } // unknown/old link → just show everything
   setInterval(load, REFRESH_MS);
   // Coming back to the tab after a while → refresh right away
   document.addEventListener('visibilitychange', () => {
