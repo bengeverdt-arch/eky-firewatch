@@ -117,7 +117,10 @@ function renderHealth() {
 
   // 2. Worker data, judged by how old KDF's latest read is
   if (m.source === 'db' && !m.stale && okMin <= FRESH_MIN) {
-    set(lostConn ? 'warn' : 'ok', `${lostConn}KDF data current · updated ${ago(lastOk)} · ${counts}`);
+    if (lostConn) set('warn', `${lostConn}KDF data current · updated ${ago(lastOk)} · ${counts}`);
+    // All good → phones get a one-line version (map space); problems always get the full text
+    else set('ok', `<span class="kh-long">KDF data current · updated ${ago(lastOk)} · ${counts}</span>` +
+                   `<span class="kh-short">KDF current · ${ago(lastOk)} · ${n} fire${n === 1 ? '' : 's'} · ${on} ongoing</span>`);
   } else if (m.source === 'db' && !m.stale && okMin <= DELAYED_MIN) {
     set('warn', `${lostConn}KDF updates delayed — last update ${ago(lastOk)}${pollErr} · ${counts}`);
   } else if (m.source === 'live') {
