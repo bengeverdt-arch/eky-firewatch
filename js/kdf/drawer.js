@@ -44,7 +44,12 @@ async function fillHistory(i, keepOnError) {
   try {
     const data = await loadHistory(i.number, API_V);
     const now = document.getElementById('kdHistory');
-    if (now && stillThisFire()) renderHistory(now, i, data);
+    if (now && stillThisFire()) {
+      renderHistory(now, i, data);
+      // No fresh fire list right now → the offline helper may have answered with a stored copy
+      if (kstate.lastLoadError || kstate.fromSaved)
+        now.insertAdjacentHTML('beforeend', '<div class="kd-note km-bad">No signal — this history may be a saved copy.</div>');
+    }
   } catch (e) {
     const now = document.getElementById('kdHistory');
     if (now && stillThisFire() && !keepOnError) renderHistoryError(now, e.message);
