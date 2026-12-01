@@ -11,6 +11,7 @@ import { fetchFireBrief, openBrief, closeBrief } from './firebrief.js';
 import { openGlossary, closeGlossary, initGlossary } from './glossary.js';
 import { toggleFmLayer, stepFmDay } from './fmlayer.js';
 import { toggleRespLog, loadRespLog } from './responselog.js';
+import { primeGpsPrompt, gpsDenied, showGpsHelp } from './gpsbtn.js';
 
 // ── Clock ──
 function tick() {
