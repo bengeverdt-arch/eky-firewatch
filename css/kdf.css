@@ -56,7 +56,8 @@ html:has(body.kdf), body.kdf { overscroll-behavior:none; }
 .kchips { display:flex; gap:4px; flex-shrink:0; }
 .kchip { font-family:var(--mono); font-size:9px; letter-spacing:.6px; padding:4px 7px; border-radius:12px; cursor:pointer; white-space:nowrap; flex-shrink:0;
   border:1px solid var(--border2); background:var(--s2); color:var(--muted); display:flex; align-items:center; gap:4px; }
-.kchip-drop { border-style:dashed; }
+.ktools { display:flex; align-items:center; gap:6px; }
+.kchip-drop { border-style:dashed; font-family:var(--mono); font-weight:400; }
 .kchip-drop:has(input:checked) { color:var(--text); border-style:solid; border-color:var(--st-out); background:var(--s3); }
 .kchip i { width:8px; height:8px; border-radius:50%; background:var(--c); opacity:.5; }
 .kchip.on { color:var(--text); border-color:var(--c); background:color-mix(in srgb, var(--c) 12%, var(--s2)); }
