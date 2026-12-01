@@ -281,6 +281,14 @@ window.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('bPerim').addEventListener('click', e => togglePerim(e.currentTarget));
   document.getElementById('bImg').addEventListener('click', e => toggleImagery(e.currentTarget));
   document.getElementById('bFit').addEventListener('click', () => fitAll(sortedVisible()));
+  // Phone: layer buttons live behind one "☰ LAYERS" button (frees two rows of map)
+  const layersBtn = document.getElementById('bLayers'), layers = document.getElementById('kdfLayers');
+  layersBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    const open = layers.classList.toggle('open');
+    layersBtn.setAttribute('aria-expanded', String(open));
+  });
+  layers.addEventListener('click', () => { layers.classList.remove('open'); layersBtn.setAttribute('aria-expanded', 'false'); });
   const dropped = document.getElementById('kdfDropped');
   dropped.checked = kstate.showDropped;
   document.body.classList.toggle('kdf-show-dropped', kstate.showDropped);
