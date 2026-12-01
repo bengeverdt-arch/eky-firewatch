@@ -49,8 +49,9 @@ export function openDrawer(i) {
       <button class="kd-x" data-close aria-label="Close">✕</button>
     </div>
     <div class="kd-sub">
-      <span class="kpill" style="--c:${c}">${esc(i.status.toUpperCase())}</span>
-      ${i.inFeed ? '' : `<span class="kpill kpill-gone">LEFT KDF LIST</span>`}
+      ${i.inFeed
+        ? `<span class="kpill" style="--c:${c}">${esc(i.status.toUpperCase())}</span>`
+        : `<span class="kpill kpill-gone">LEFT KDF LIST</span> <span class="kpill kpill-gone">LAST: ${esc(i.status.toUpperCase())}</span>`}
       &nbsp;${esc(i.county || '—')} County · ${esc(i.branch || '—')} branch<br>
       ${Math.round(i.dist)} mi ${cardinal(i.brg)} of ${from} · location approx. ±${radiusMi} mi
     </div>
