@@ -109,6 +109,7 @@ export function openDrawer(i) {
   if (d.dataset.num !== i.number) d.scrollTop = 0;
   d.dataset.num = i.number;
   fillHistory(i, sameFire);
+  renderResp(i);
 }
 
 export function closeDrawerEl() {
