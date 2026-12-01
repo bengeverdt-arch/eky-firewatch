@@ -148,7 +148,7 @@ function renderHealth() {
       return;
     }
     const pageMin = minutesSince(kstate.lastLoadOk);
-    if (pageMin > DELAYED_MIN || !m) {
+    if (pageMin > DELAYED_MIN || !m || kstate.fromSaved) {   // a saved copy is never "current"
       set('bad', `NO CONNECTION — showing KDF data from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)}). Retrying every 2 min. · ${counts}`);
       return;
     }
