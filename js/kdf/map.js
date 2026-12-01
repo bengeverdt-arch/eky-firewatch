@@ -108,7 +108,8 @@ export async function toggleFirms(btn) {
     const feats = (d.features || []).filter(f => Array.isArray(f.geometry?.coordinates));
     firmsLayer = L.layerGroup(feats.map(f => {
       const [lon, lat] = f.geometry.coordinates, p = f.properties || {};
-      return L.circleMarker([lat, lon], { radius: 4, color: '#ffaa00', weight: 1, fillColor: '#ff8c00', fillOpacity: 0.85 })
+      return L.circleMarker([lat, lon], { radius: 5, color: '#ffaa00', weight: 1, fillColor: '#ff8c00', fillOpacity: 0.85,
+                                          pane: 'firmsPane', bubblingMouseEvents: false })
         .bindPopup(`<b>🛰️ Satellite heat detection</b><br>${esc(p.acq_date || '')} · ${esc(p.daynight === 'N' ? 'night' : 'day')} pass<br>
                     Fire power: ${esc(p.frp ?? '—')} MW<br><span class="kdf-pnote">VIIRS, last 48 hr. Can include non-fire heat sources.</span>`);
     })).addTo(map);
