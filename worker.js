@@ -19,6 +19,7 @@
  *  GET /kdf/incident?n=      → One KDF incident + its change history
  *  GET /kdf/health           → KDF poller status
  *  GET|POST /kdf/responded   → crew "responded" log (POST n=&on=1|0), never cached
+ *  GET /mapdata?src=&bbox=   → Roads/streams/tracks for the offline fire map (see mapdata-worker.js)
  *  GET /health               → Health check
  *
  * CRON: every 5 min → pollKDF() records new/changed/dropped KDF incidents in D1 (env.DB).
