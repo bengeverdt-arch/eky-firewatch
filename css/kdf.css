@@ -136,6 +136,7 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .kd-link { flex:1; text-align:center; font-family:var(--mono); font-size:10px; letter-spacing:.8px; padding:9px 6px; border-radius:3px;
   border:1px solid var(--border2); color:var(--amber); text-decoration:none; background:var(--s2); }
 .kd-link:hover { border-color:var(--amber); }
+.kd-resp { padding:2px 16px 14px; display:flex; justify-content:flex-end; }
 .kd-disc { padding:4px 16px 14px; font-family:var(--mono); font-size:9.5px; color:var(--amber); opacity:.8; line-height:1.5; }
 
 /* ── EN ROUTE ── */
