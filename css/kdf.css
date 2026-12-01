@@ -214,7 +214,8 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kapprox { display:none; }
   #kdfApp { display:block; position:relative; }
   #kdfMapWrap { position:absolute; inset:0; }
-  #kdfSide { position:absolute; left:0; right:0; bottom:0; height:72%; border-right:none; border-top:1px solid var(--border2);
+  /* swiped up, the list takes the whole map area */
+  #kdfSide { position:absolute; left:0; right:0; bottom:0; height:100%; border-right:none; border-top:1px solid var(--border2);
     border-radius:14px 14px 0 0; transform:translateY(calc(100% - var(--peek))); transition:transform .25s ease;
     box-shadow:0 -8px 30px rgba(0,0,0,.45); }
   #kdfSide.up { transform:none; }
