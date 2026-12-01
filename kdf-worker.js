@@ -462,6 +462,45 @@ export async function handleKdfIncident(url, env, json, err) {
   });
 }
 
+// ─────────────────────────────────────────────
+// CREW RESPONSE LOG
+// ─────────────────────────────────────────────
+// GET  /kdf/responded            → every fire marked "responded", newest first, with current size/status
+// POST /kdf/responded  body: n=<number>&on=1|0   (form-encoded or text/plain → no CORS preflight)
+// No passcode by design (user's call); the UI makes marking a deliberate press-and-hold.
+// Only incidents already recorded by the poller can be marked, so the list can't fill with junk.
+export async function handleKdfResponded(request, env, json, err) {
+  if (!env.DB) return err('Response log not available — database not configured', '', 503);
+
+  if (request.method === 'POST') {
+    const body = new URLSearchParams(await request.text().catch(() => ''));
+    const n = normNumber(body.get('n'));
+    const on = body.get('on') === '1';
+    if (!n) return err('n (incident Number) is required', '', 400);
+    if (on) {
+      const inc = await env.DB.prepare(
+        `SELECT number, name, code, county, status, size, discovered_at FROM kdf_incidents WHERE number = ?`).bind(n).first();
+      if (!inc) return err(`Incident ${n} not found`, '', 404);
+      await env.DB.prepare(
+        `INSERT INTO kdf_responded (number, name, code, county, status_at_mark, size_at_mark, discovered_at, marked_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(number) DO NOTHING`
+      ).bind(inc.number, inc.name, inc.code, inc.county, inc.status, inc.size, inc.discovered_at, new Date().toISOString()).run();
+    } else {
+      await env.DB.prepare(`DELETE FROM kdf_responded WHERE number = ?`).bind(n).run();
+    }
+  } else if (request.method !== 'GET') {
+    return err('Method not allowed', '', 405);
+  }
+
+  const { results } = await env.DB.prepare(
+    `SELECT r.number, r.name, r.code, r.county, r.status_at_mark, r.size_at_mark, r.discovered_at, r.marked_at,
+            i.status AS status_now, i.size AS size_now, i.in_feed
+       FROM kdf_responded r LEFT JOIN kdf_incidents i ON i.number = r.number
+      ORDER BY r.marked_at DESC`
+  ).all();
+  return json({ fires: results, generated_at: new Date().toISOString() });
+}
+
 // GET /kdf/health — poller status for the page's health strip
 export async function handleKdfHealth(url, env, json) {
   if (!env.DB) return json({ configured: false });
