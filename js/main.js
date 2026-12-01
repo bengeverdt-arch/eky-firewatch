@@ -47,6 +47,7 @@ export async function loadAll() {
     showLocation();
 
     fetchFireBrief(); // non-blocking
+    loadRespLog();    // non-blocking — keeps the response-log count fresh
     const wxP   = safe('NWS',  fetchNWS());
     const femsP = safe('FEMS', fetchFEMS(wxP));   // fallback estimate waits for wxP internally
     const fcP   = safe('FCST', fetchForecast());
