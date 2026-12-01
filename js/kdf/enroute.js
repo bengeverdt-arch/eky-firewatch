@@ -215,7 +215,7 @@ function buildHtml() {
   const rest = ahead.filter(c => !group.includes(c)).concat(cands.filter(c => c.off > BEHIND_DEG));
 
   if (group.length > 1) {
-    return `<div class="rt-top rt-multi"><div class="rt-kicker">${group.length} FIRES IN THIS DIRECTION — CAN'T TELL WHICH</div>
+    return `<div class="rt-top rt-multi"><div class="rt-kicker">${weakCtx ? 'POSSIBLY ' : ''}${group.length} FIRES IN THIS DIRECTION — CAN'T TELL WHICH</div>
         <div class="rt-meta">KDF blurs locations ~3 mi, so these line up about equally. Nearest first:</div></div>
       <div class="rt-alt rt-group">${group.map(c => candBtn(c, true)).join('')}</div>
       ${altList(rest.slice(0, 2))}${noteHtml}`;
