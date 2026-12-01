@@ -137,7 +137,7 @@ export function parseFeed(data) {
     const why = [...new Set(skipped)].slice(0, 3).join('; ');
     throw new FeedError(`KDF feed schema changed? ${skipped.length}/${total} features unusable (${why})`);
   }
-  return { records: [...byNum.values()], total, skipped, duplicates };
+  return { records: [...byNum.values()], total, skipped, skippedNumbers, duplicates };
 }
 
 // ─────────────────────────────────────────────
