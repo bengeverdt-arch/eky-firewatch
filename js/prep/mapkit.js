@@ -111,20 +111,22 @@ async function getOne(src, bb, offset) {
   const valid = d => d && (src === 'osm'
     ? Array.isArray(d.elements) && !/error|timed out|out of memory/i.test(d.remark || '')
     : Array.isArray(d.features));
-  try {
+  const relay = async () => {
     const d = await getJSON(`${WORKER}/mapdata?src=${src}&bbox=${bb}&offset=${offset}`, {}, 55000);
-    if (valid(d)) return d;
-  } catch { /* fall through to direct */ }
+    if (!valid(d)) throw new Error('bad relay response');
+    return d;
+  };
   if (src === 'osm') {
-    for (const u of OVERPASS) {
-      try {
-        const d = await getJSON(u, { method: 'POST', body: 'data=' + encodeURIComponent(osmQuery(bb.split(',').map(Number))),
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
-        if (valid(d)) return d;
-      } catch { /* next mirror */ }
-    }
-    throw new Error('OSM unavailable');
+    // Race the relay against the phone asking mirrors directly; first good answer wins.
+    // (2026-12-01: mail.ru blocks Cloudflare's IPs but allows browsers with CORS; overpass-api.de
+    //  406s browser user-agents — so it is relay-only.)
+    const direct = u => getJSON(u, { method: 'POST', body: 'data=' + encodeURIComponent(osmQuery(bb.split(',').map(Number))),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' } }, 40000)
+      .then(d => { if (!valid(d)) throw new Error('bad'); return d; });
+    try { return await Promise.any([relay(), ...OVERPASS.filter(u => !u.includes('overpass-api.de')).map(direct)]); }
+    catch { throw new Error('OSM unavailable'); }
   }
+  try { return await relay(); } catch { /* fall through to direct */ }
   const d = await getJSON(arcURL(src, bb, offset));
   if (!valid(d)) throw new Error('bad response');
   return d;
