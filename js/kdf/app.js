@@ -76,8 +76,9 @@ function render() {
 // you've moved a bit or every 10 s.
 let lastRelocate = { lat: null, lon: null, t: 0 };
 function relocate(lat, lon) {
+  const wasGps = kstate.me.source === 'gps';
   kstate.me = { lat, lon, label: 'you', source: 'gps' };
-  const moved = lastRelocate.lat == null ? Infinity : distMi(lastRelocate.lat, lastRelocate.lon, lat, lon);
+  const moved = !wasGps || lastRelocate.lat == null ? Infinity : distMi(lastRelocate.lat, lastRelocate.lon, lat, lon);
   drawMe();
   if (moved > 0.05 || Date.now() - lastRelocate.t > 10000) {
     lastRelocate = { lat, lon, t: Date.now() };
