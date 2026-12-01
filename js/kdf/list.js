@@ -20,8 +20,8 @@ export function sortedVisible() {
 }
 
 export function renderChips() {
-  const counts = {};
-  for (const i of kstate.incidents) counts[i.status] = (counts[i.status] || 0) + 1;
+  const counts = {}; // fires currently on KDF's list only — dropped fires keep a stale "last status"
+  for (const i of kstate.incidents) if (i.inFeed) counts[i.status] = (counts[i.status] || 0) + 1;
   document.getElementById('kdfChips').innerHTML = FILTER_STATUSES.map(s => `
     <button class="kchip ${kstate.filters.has(s) ? 'on' : ''}" data-status="${s}" style="--c:${statusColor(s)}"
             aria-pressed="${kstate.filters.has(s)}"><i></i>${s.toUpperCase()} <b>${counts[s] || 0}</b></button>`).join('');
