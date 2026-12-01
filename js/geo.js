@@ -4,6 +4,11 @@
 import { state, RAWS_STATIONS } from './state.js';
 import { DIAG } from './diag.js';
 import { updateUserMarker, updateMapRawsSelection } from './map.js';
+import { gpsPrefOn, setGpsPref, renderGpsBtn } from './gpsbtn.js';
+
+let gpsFail = null;   // 'blocked' | 'nofix' | null — why the last GPS attempt failed
+let gpsAcc  = null;   // accuracy (m) of the last GPS fix
+function gpsButton(stateName) { renderGpsBtn(document.getElementById('gpsBtn'), stateName, gpsAcc); }
 
 const DEFAULT_LOC = { lat: 37.129, lon: -84.083 }; // London, KY
 
