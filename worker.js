@@ -174,6 +174,11 @@ export default {
     response.headers.set('X-Cache', 'MISS');
     return response;
   },
+
+  // Cron Trigger (wrangler.toml [triggers]). Throws on failure so the run shows as failed.
+  async scheduled(event, env, ctx) {
+    await pollKDF(env);
+  },
 };
 
 // ─────────────────────────────────────────────
