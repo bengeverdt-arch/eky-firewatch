@@ -18,9 +18,12 @@ function normalize(f) {
   const p = f.properties || {};
   const [lon, lat] = f.geometry?.coordinates || [];
   if (typeof lat !== 'number' || typeof lon !== 'number' || !p.number) return null;
+  // KDF capitalizes statuses today; normalize case so "active" can't slip past filters/colors
+  const raw = String(p.status || 'Unknown');
+  const status = KNOWN_STATUSES.find(s => s.toLowerCase() === raw.toLowerCase()) || raw;
   return {
-    number: String(p.number), code: p.code, name: p.name || 'Unnamed', status: p.status || 'Unknown',
-    ongoing: ONGOING.has(p.status),
+    number: String(p.number), code: p.code, name: p.name || 'Unnamed', status,
+    ongoing: ONGOING.has(status),
     county: p.county, branch: p.branch, unit: p.protecting_unit,
     discovered: toDate(p.discovered_at || p.reported_at), statusAt: toDate(p.status_updated_at),
     sourceUpdated: toDate(p.source_updated_at), firstSeen: toDate(p.first_seen_at),
