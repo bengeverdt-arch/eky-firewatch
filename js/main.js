@@ -22,9 +22,11 @@ function tick() {
 setInterval(tick, 1000); tick();
 
 // ── Main data load ──
-let loading = false;
+let loading = false, loadAgain = false;
 export async function loadAll() {
-  if (loading) return; // refresh button / timer / pin-drop can overlap
+  // Refresh / timer / GPS toggle / pin-drop can overlap a running load. Don't drop the request:
+  // run once more after the current load so a tap made mid-load always takes effect.
+  if (loading) { loadAgain = true; return; }
   loading = true;
   const btn = document.getElementById('refBtn');
   if(btn) btn.classList.add('spin');
