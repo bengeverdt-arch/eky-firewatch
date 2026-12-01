@@ -88,7 +88,6 @@ window.addEventListener('DOMContentLoaded', () => {
   initGlossary();
   initLeafletMap();
   loadAll();
-  loadRespLog(); // just fills the count on the collapsed bar
   setInterval(loadAll, 10*60*1000); // auto-refresh every 10 minutes
 });
 
