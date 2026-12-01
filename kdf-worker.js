@@ -203,7 +203,7 @@ export async function pollKDF(env) {
     if (!env.DB) throw new Error('D1 binding "DB" is not configured in wrangler.toml');
     const db = env.DB;
 
-    const { records, total, skipped, duplicates } = await fetchKdfFeed();
+    const { records, total, skipped, skippedNumbers, duplicates } = await fetchKdfFeed();
     log.feed_count = total;
     log.valid_count = records.length;
     log.skipped_count = skipped.length;
