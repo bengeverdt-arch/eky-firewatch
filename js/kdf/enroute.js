@@ -191,6 +191,7 @@ function buildHtml() {
   const notes = [];
   if (stopped) notes.push(`Stopped — showing your last direction of travel (${Math.round(stopMs / 60000) || 1} min ago)`);
   if (winding) notes.push('Winding road — using your overall direction over the last mile');
+  if (turnedAround) notes.push('Direction changed — re-checking');
   if (gpsError) notes.push(`${esc(gpsError)} — showing last known`);
   if (headingSrc === 'gps') notes.push('Direction from GPS compass — less steady until you\'ve driven a bit');
   const hdgTxt = `Heading ${Math.round(heading)}° ${cardinal(heading)}${headingSrc === 'sim' ? ' (simulated)' : ''}`;
