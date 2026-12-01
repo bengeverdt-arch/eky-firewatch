@@ -107,6 +107,9 @@ const CACHE_TTL = {
   '/fems-clim':   86400, // 24 hr - history only changes once a year
   '/fm-stations': 1800,  // 30 min - FEMS daily obs + forecast
   '/fm-grid':     10800, // 3 hr - WFAS grids regenerate once a day
+  '/kdf':           60,  // 1 min - poller refreshes D1 every 5 min
+  '/kdf/incident':  60,
+  '/kdf/health':    30,
 };
 
 // ─────────────────────────────────────────────
