@@ -99,9 +99,9 @@ function renderHealth() {
 }
 
 // ── Data load ──
-let loading = false;
+let loading = false, loadAgain = false;
 async function load() {
-  if (loading) return;
+  if (loading) { loadAgain = true; return; } // e.g. toggled "show dropped" mid-load → reload after
   loading = true;
   try {
     const d = await fetchJSON(kstate.showDropped ? `/kdf?v=${API_V}&dropped=1&days=${DROPPED_DAYS}` : `/kdf?v=${API_V}`);
