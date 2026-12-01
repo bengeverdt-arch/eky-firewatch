@@ -36,6 +36,17 @@ header{position:sticky;top:0;z-index:200;display:flex;align-items:center;
 .gpsbtn.warn{color:var(--amber);background:rgba(255,171,0,.1);border-color:var(--amber)}
 .gpsbtn.bad{color:#fff;background:rgba(255,32,32,.8);border-color:var(--red)}
 html.light .gpsbtn.warn{color:#8a5800;background:rgba(255,171,0,.16)}
+/* "location is blocked" how-to (js/gpsbtn.js showGpsHelp) */
+.gpshelp{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
+.gh-card{background:var(--s1);border:2px solid var(--red);border-radius:8px;max-width:420px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
+.gh-title{font-family:var(--cond);font-weight:800;font-size:17px;letter-spacing:1.5px;color:var(--red)}
+.gh-text{font-family:var(--body);font-size:14px;color:var(--text);margin-top:8px;line-height:1.45}
+.gh-steps{margin:10px 0 0 20px;font-family:var(--body);font-size:14px;line-height:1.5;color:var(--text)}
+.gh-steps li{margin-bottom:8px}
+.gh-btns{display:flex;gap:8px;margin-top:12px}
+.gh-btns button{flex:1;min-height:44px;font-family:var(--cond);font-weight:800;font-size:15px;letter-spacing:1.5px;border-radius:5px;cursor:pointer}
+.gh-retry{background:var(--green);color:#04140e;border:none}
+.gh-close{background:var(--s2);color:var(--muted);border:1px solid var(--border2)}
 /* weather header is crowded once the tabs are in — the footer already shows the time */
 @media(max-width:1600px){body:not(.kdf) header .hclock{display:none}}
 .hbadge{display:flex;align-items:center;gap:6px;background:var(--s2);
