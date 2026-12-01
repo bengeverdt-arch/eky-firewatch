@@ -165,7 +165,7 @@ export default {
       response = err('Unhandled server error', e.message);
     }
 
-    if (response.status === 200) {
+    if (response.status === 200 && cacheable) {
       const ttl     = CACHE_TTL[url.pathname] || 480;
       const toCache = response.clone();
       ctx.waitUntil(
