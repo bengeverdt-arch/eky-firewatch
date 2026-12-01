@@ -1,6 +1,6 @@
 // ── KDF FIRES page: entry point ──
 import { kstate } from './state.js';
-import { ONGOING, DEFAULT_LOC, fetchJSON, toDate, distMi, bearing, minutesSince, ago, fmtTime, esc, store } from './util.js';
+import { ONGOING, DEFAULT_LOC, API_V, fetchJSON, toDate, distMi, bearing, minutesSince, ago, fmtTime, esc, store } from './util.js';
 import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyTo, toggleFirms, togglePerim } from './map.js';
 import { initList, renderChips, renderList, sortedVisible } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
