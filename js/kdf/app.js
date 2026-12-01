@@ -2,7 +2,7 @@
 import { kstate, saveFilters } from './state.js';
 import { ONGOING, DEFAULT_LOC, API_V, fetchJSON, toDate, distMi, bearing, minutesSince, ago, fmtTime, esc, store } from './util.js';
 import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyTo, toggleFirms, togglePerim } from './map.js';
-import { initList, renderChips, renderList, sortedVisible } from './list.js';
+import { initList, renderChips, renderList, sortedVisible, setListOpen } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
