@@ -323,6 +323,8 @@ export async function pollKDF(env) {
       log[`${type}_count`] = evIdx[type].reduce((n, i) => n + (results[i]?.meta?.changes || 0), 0);
     log.note = notes.join(' | ') || null;
 
+    // Poll log + prune: a second, separate batch. If only this fails, the incident writes
+    // above still stand (harmless — the next poll logs normally).
     await db.batch([
       db.prepare(
         `INSERT INTO kdf_poll_log (ran_at, ok, duration_ms, feed_count, valid_count, skipped_count,
