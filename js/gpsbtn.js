@@ -29,7 +29,8 @@ const LOOK = {
 };
 
 // Short labels for tight headers — color carries the state, the tooltip/title explains it
-const SHORT = { on: '◉ GPS', locating: '◎ GPS…', pin: '📍 PIN', off: '◎ GPS OFF', blocked: '⚠ GPS', nofix: '◎ NO GPS' };
+// (pin: amber "◎ GPS" = not using GPS right now, tap to turn it on — user preferred GPS over PIN)
+const SHORT = { on: '◉ GPS', locating: '◎ GPS…', pin: '◎ GPS', off: '◎ GPS OFF', blocked: '⚠ GPS', nofix: '◎ NO GPS' };
 
 export function renderGpsBtn(el, state, accuracyM) {
   if (!el) return;
