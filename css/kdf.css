@@ -120,25 +120,40 @@ html.light #kdfLegend { background:rgba(255,255,255,.94); }
 .kd-link:hover { border-color:var(--amber); }
 .kd-disc { padding:4px 16px 14px; font-family:var(--mono); font-size:9.5px; color:var(--amber); opacity:.8; line-height:1.5; }
 
+/* ── light mode: darker green/amber text so it reads on white ── */
+html.light .kh.ok { color:#00805a; }
+html.light .kh.warn, html.light .kfrom.warn, html.light .kh b { color:#9a6200; }
+html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6200; opacity:1; }
+
+/* landscape phone: legend would cover a third of the map */
+@media (max-height:500px) { #kdfLegend { display:none; } }
+
 /* ── phone ── */
 @media (max-width:760px) {
-  :root { --khdr:50px; --kstrip:28px; }
+  :root { --khdr:50px; --kstrip:28px; --peek:58px; }
   body.kdf header { padding:0 10px; flex-wrap:nowrap; }
   body.kdf .hname, body.kdf .hsub, body.kdf .hclock { display:none; }
-  .kh { padding:0 10px; font-size:9.5px; }
+  .kh { padding:5px 10px; font-size:9.5px; align-items:flex-start; }
+  .kh .kh-dot { margin-top:3px; }
   .kapprox { display:none; }
   #kdfApp { display:block; position:relative; }
   #kdfMapWrap { position:absolute; inset:0; }
-  #kdfSide { position:absolute; left:0; right:0; bottom:0; height:70%; border-right:none; border-top:1px solid var(--border2);
-    border-radius:14px 14px 0 0; transform:translateY(calc(100% - 66px)); transition:transform .25s ease;
+  #kdfSide { position:absolute; left:0; right:0; bottom:0; height:72%; border-right:none; border-top:1px solid var(--border2);
+    border-radius:14px 14px 0 0; transform:translateY(calc(100% - var(--peek))); transition:transform .25s ease;
     box-shadow:0 -8px 30px rgba(0,0,0,.45); }
   #kdfSide.up { transform:none; }
   .kgrab { display:block; width:44px; height:5px; border-radius:3px; background:var(--border2); margin:8px auto 0; }
-  .kside-head { cursor:pointer; padding-top:6px; }
+  .kside-head { cursor:pointer; padding-top:8px; }
+  /* bigger tap targets */
+  .kchip { padding:9px 11px; font-size:10.5px; }
+  .krow select { padding:8px 8px; font-size:11px; }
+  .krow label { padding:6px 0; }
   .kctl { left:10px; right:10px; max-width:none; justify-content:flex-start; }
-  .kbtn { padding:8px 9px; font-size:9.5px; }
+  .kbtn { padding:11px 10px; font-size:9.5px; }
+  .kd-x { padding:10px 14px; font-size:14px; }
+  .kd-link { padding:13px 6px; }
   #kdfLegend { display:none; }
-  .leaflet-bottom { bottom:66px; } /* keep zoom/scale/credits above the collapsed sheet */
+  .leaflet-bottom { bottom:var(--peek); } /* keep zoom/scale/credits above the collapsed sheet */
   #kdfDrawer { left:0; right:0; top:auto; bottom:0; width:auto; max-height:62%; border-radius:14px 14px 0 0;
     transform:translateY(110%); }
   #kdfDrawer.open { transform:none; }
