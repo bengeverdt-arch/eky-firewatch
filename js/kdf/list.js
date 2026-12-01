@@ -80,16 +80,15 @@ export function initList({ select, rerender }) {
   // chip can't toggle a filter by accident). When open, tapping the header background closes it.
   const side = document.getElementById('kdfSide');
   const phone = () => window.matchMedia('(max-width: 760px)').matches;
-  document.getElementById('kdfSideHead').addEventListener('click', e => {
-    if (!phone()) return;
+  side.addEventListener('click', e => {
+    if (!phone() || !e.target.closest('.kgrab, .kside-head')) return;
     if (!side.classList.contains('up')) { e.stopPropagation(); e.preventDefault(); side.classList.add('up'); return; }
     if (!e.target.closest('button, select, label')) side.classList.remove('up');
   }, true);
   // Swipe on the grab handle / header: up opens, down closes
   let y0 = null;
-  const head = document.getElementById('kdfSideHead').parentElement;
-  head.addEventListener('touchstart', e => { if (phone() && e.target.closest('.kgrab, .kside-head')) y0 = e.touches[0].clientY; }, { passive: true });
-  head.addEventListener('touchend', e => {
+  side.addEventListener('touchstart', e => { if (phone() && e.target.closest('.kgrab, .kside-head')) y0 = e.touches[0].clientY; }, { passive: true });
+  side.addEventListener('touchend', e => {
     if (y0 == null) return;
     const dy = e.changedTouches[0].clientY - y0; y0 = null;
     if (dy < -30) side.classList.add('up'); else if (dy > 30) side.classList.remove('up');
