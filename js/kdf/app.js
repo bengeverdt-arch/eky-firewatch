@@ -176,7 +176,7 @@ function select(num, fly) {
   kstate.selected = num;
   render();
   if (fly) flyTo(i);
-  document.getElementById('kdfSide').classList.remove('up');
+  setListOpen(false); // phone: picking a fire from the list shows it on the map
   openDrawer(i);
   setHash(num);
 }
