@@ -63,7 +63,12 @@ async function copyList() {
 
 export async function loadRespLog() {
   try { fires = await fetchResponded(); render(); }
-  catch (e) { fires = null; render(`Response log unavailable right now (${e.message}).`); }
+  catch (e) {
+    fires = null;
+    // An older worker answers this URL with its route list (HTTP 200, no "fires") → not set up yet
+    render(/HTTP 200/.test(e.message) ? 'Response log isn’t switched on yet (worker update pending).'
+                                      : `Response log unavailable right now (${e.message}).`);
+  }
 }
 
 export function toggleRespLog() {
