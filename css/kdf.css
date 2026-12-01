@@ -205,11 +205,17 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kd-link { padding:13px 6px; }
   #kdfLegend { display:none; }
   .leaflet-bottom { bottom:var(--peek); } /* keep zoom/scale/credits above the collapsed sheet */
-  .kroute-btn { bottom:calc(var(--peek) + 96px); right:10px; padding:11px 14px; font-size:14px; }
-  .kroute { left:8px; right:8px; width:auto; bottom:calc(var(--peek) + 8px); transform:translateY(160%); max-height:60%; overflow-y:auto; }
+  /* header: [🔥] [WEATHER|FIRES] [🧭 EN ROUTE] [☀] — keep it on one row at 360-390 px */
+  body.kdf header { gap:6px; }
+  body.kdf .hmeta { gap:6px; flex-wrap:nowrap; }
+  body.kdf .tab { padding:6px 9px; letter-spacing:1px; }
+  .kroute-btn { padding:8px 9px; font-size:13px; letter-spacing:1px; min-height:38px; }
+  body.kdf .themebtn { padding:8px 7px; min-height:38px; font-size:9px; letter-spacing:.5px; }
+  /* en-route panel drops down from the top, right under the button that opened it */
+  .kroute { left:8px; right:8px; width:auto; top:8px; bottom:auto; transform:translateY(-130%); max-height:calc(100% - var(--peek) - 16px); overflow-y:auto; }
   .kroute.open { transform:none; }
+  body.kdf-route-open .kctl { display:none; } /* panel sits where the layer buttons are */
   .rt-name { font-size:30px; }
-  body.kdf-route-open .kroute-btn { display:none; } /* the panel's ✕ turns it off */
   #kdfDrawer { left:0; right:0; top:auto; bottom:0; width:auto; max-height:62%; border-radius:14px 14px 0 0;
     transform:translateY(110%); }
   #kdfDrawer.open { transform:none; }
