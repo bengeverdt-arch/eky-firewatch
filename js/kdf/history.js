@@ -56,7 +56,7 @@ export function renderHistory(el, incident, data) {
     rows.push({ t: new Date(e.seen_at), c, html: describe(e, idx === 0).join('<br>') });
   });
   el.innerHTML = `
-    <h4><span>HISTORY</span><span>${events.length} change${events.length === 1 ? '' : 's'} recorded</span></h4>
+    <h4><span>HISTORY</span><span>${events.length} tracker event${events.length === 1 ? '' : 's'}</span></h4>
     ${rows.length ? `<ul class="kd-tl">${rows.map(r =>
       `<li style="--c:${r.c}"><span class="t">${fmtDT(r.t)}</span><span>${r.html}</span></li>`).join('')}</ul>`
       : `<div class="kd-note">No changes recorded yet.</div>`}
