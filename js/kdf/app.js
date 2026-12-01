@@ -61,7 +61,7 @@ function renderHealth() {
   const el = document.getElementById('kdfHealth');
   const m = kstate.meta;
   const set = (cls, html) => { el.className = `kh ${cls}`; el.innerHTML = `<span class="kh-dot"></span><span>${html}</span>`; };
-  const n = kstate.incidents.length, on = kstate.incidents.filter(i => i.ongoing && i.inFeed).length;
+  const n = kstate.incidents.filter(i => i.inFeed).length, on = kstate.incidents.filter(i => i.ongoing).length;
   const counts = `${n} fire${n === 1 ? '' : 's'} listed · ${on} ongoing`;
 
   // 1. This page can't reach the worker
