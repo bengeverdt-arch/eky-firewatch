@@ -42,7 +42,7 @@ export async function handleMapdata(url, CORS, err) {
   const src = url.searchParams.get('src');
   const bb = parseBbox(url.searchParams.get('bbox'));
   const offset = Math.max(0, Math.min(20000, parseInt(url.searchParams.get('offset') || '0', 10) || 0));
-  if (!bb) return err('bad bbox', 'w,s,e,n within KY, ≤0.3° per side', 400);
+  if (!bb) return err('bad bbox', 'w,s,e,n within KY, ≤0.2° per side', 400);
   const headers = { ...CORS, 'Content-Type': 'application/json' };
 
   if (src === 'osm') {
