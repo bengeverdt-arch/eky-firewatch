@@ -5,7 +5,7 @@ import { fetchNWS } from './wx.js';
 import { fetchFEMS, changeStation } from './fems.js';
 import { fetchForecast } from './forecast.js';
 import { initLeafletMap, loadFireData, toggleMapLayer, swapBasemap, toggleImagery, enterPinMode, toggleRadarPlay, stepRadar } from './map.js';
-import { resolveLocation, setManualLocation, clearManualLocation, toggleGpsPref } from './geo.js';
+import { resolveLocation, setManualLocation, clearManualLocation, toggleGpsPref, refineGps } from './geo.js';
 import { recalc } from './calc.js';
 import { fetchFireBrief, openBrief, closeBrief } from './firebrief.js';
 import { openGlossary, closeGlossary, initGlossary } from './glossary.js';
