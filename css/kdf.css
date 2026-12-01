@@ -26,7 +26,7 @@ body.kdf header { position:relative; height:var(--khdr); padding:0 18px; z-index
 /* ── layout ── */
 #kdfApp { display:grid; grid-template-columns:330px 1fr; height:calc(100% - var(--khdr) - var(--kstrip)); }
 #kdfSide { background:var(--s1); border-right:1px solid var(--border); display:flex; flex-direction:column; min-height:0; z-index:800; }
-#kdfMapWrap { position:relative; min-height:0; }
+#kdfMapWrap { position:relative; min-height:0; z-index:0; } /* own stacking context: Leaflet controls stay under the sidebar/sheet */
 #kdfMap { position:absolute; inset:0; }
 .leaflet-container { background:var(--bg) !important; font-family:var(--body); }
 
