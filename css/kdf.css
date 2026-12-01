@@ -63,6 +63,8 @@ body.kdf header { position:relative; flex:0 0 var(--khdr); height:var(--khdr); p
 .kpill { display:inline-block; font-family:var(--mono); font-size:9.5px; letter-spacing:1px; padding:1px 6px; border-radius:2px;
   color:#000; background:var(--c); font-weight:700; }
 .kpill-gone { background:var(--s3); color:var(--muted); border:1px solid var(--border2); }
+.kfrom { margin-top:9px; font-family:var(--mono); font-size:9.5px; line-height:1.45; color:var(--muted); }
+.kfrom.warn { color:var(--amber); }
 .kempty { padding:30px 16px; text-align:center; font-family:var(--mono); font-size:11px; color:var(--muted); line-height:1.7; }
 
 /* ── map overlays ── */
