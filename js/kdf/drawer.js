@@ -73,6 +73,7 @@ export function openDrawer(i) {
   // Only jump to the top when a different fire is opened — not on the 2-minute refresh
   if (d.dataset.num !== i.number) d.scrollTop = 0;
   d.dataset.num = i.number;
+  fillHistory(i);
 }
 
 export function closeDrawerEl() {
