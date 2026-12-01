@@ -116,6 +116,7 @@ export function openDrawer(i) {
   d.dataset.num = i.number;
   fillHistory(i, sameFire);
   renderResp(i);
+  renderMapSection(i);
 }
 
 export function closeDrawerEl() {
