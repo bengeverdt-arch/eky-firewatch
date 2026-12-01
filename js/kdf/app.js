@@ -152,13 +152,16 @@ async function load() {
   } finally {
     loading = false;
   }
-  await respP;
   if (loadAgain) { loadAgain = false; return load(); }
   render();
-  if (kstate.selected && isOpen()) {
+  const refreshDrawer = () => {
+    if (!kstate.selected || !isOpen()) return;
     const i = kstate.incidents.find(x => x.number === kstate.selected);
     if (i) openDrawer(i); // refresh drawer numbers in place
-  }
+  };
+  refreshDrawer();
+  // The response log can be slow on bad signal — never hold the fire list for it
+  respP.then(refreshDrawer);
 }
 
 // ── Selection ──
