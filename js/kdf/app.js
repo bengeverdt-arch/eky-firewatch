@@ -224,6 +224,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initMap({ select, background: closeDrawer });
   initList({ select, rerender: render });
   initDrawer({ close: closeDrawer });
+  initEnroute({ select, relocate });
   drawMe();
   render();
 
