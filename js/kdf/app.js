@@ -117,6 +117,7 @@ async function load() {
   } finally {
     loading = false;
   }
+  if (loadAgain) { loadAgain = false; return load(); }
   render();
   if (kstate.selected && isOpen()) {
     const i = kstate.incidents.find(x => x.number === kstate.selected);
