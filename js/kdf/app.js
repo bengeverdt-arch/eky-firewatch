@@ -195,6 +195,7 @@ async function load() {
   }
   if (loadAgain) { loadAgain = false; return load(); }
   render();
+  renderMaps();
   const refreshDrawer = () => {
     if (!kstate.selected || !isOpen()) return;
     const i = kstate.incidents.find(x => x.number === kstate.selected);
