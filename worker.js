@@ -23,7 +23,10 @@
  * CRON: every 5 min → pollKDF() records new/changed/dropped KDF incidents in D1 (env.DB).
  */
 
-import { pollKDF, handleKdf, handleKdfIncident, handleKdfHealth } from './kdf-worker.js';
+import { pollKDF, handleKdf, handleKdfIncident, handleKdfHealth, handleKdfResponded } from './kdf-worker.js';
+
+// Routes that must never be served from / written to the edge cache (they change on user action)
+const NO_CACHE = new Set(['/kdf/responded']);
 
 const DEFAULT_LAT = 37.129;
 const DEFAULT_LON = -84.083;
