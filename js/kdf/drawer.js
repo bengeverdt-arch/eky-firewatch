@@ -53,9 +53,11 @@ export function openDrawer(i) {
     <div class="kd-disc">KDF blurs fire locations about ${radiusMi} mi on purpose. The fire is somewhere inside the circle,
       not at its center. Get the exact location and your assignment from dispatch.</div>`;
   d.classList.add('open');
+  document.body.classList.add('kdf-drawer-open');
   d.scrollTop = 0;
 }
 
 export function closeDrawerEl() {
   document.getElementById('kdfDrawer').classList.remove('open');
+  document.body.classList.remove('kdf-drawer-open');
 }
