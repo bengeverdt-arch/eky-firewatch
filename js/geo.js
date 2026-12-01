@@ -108,12 +108,20 @@ export async function resolveLocation() {
       if (typeof lat === 'number' && typeof lon === 'number') { loc = { lat, lon }; src = 'manual'; }
     } catch { localStorage.removeItem('fwManualLoc'); }
   }
+  let refine = false;
   if (!loc && gpsPrefOn()) {
-    DIAG.info('GEO', 'Requesting GPS location');
-    gpsButton('locating');
-    const pos = await gpsPosition();
-    if (pos) { loc = { lat: pos.coords.latitude, lon: pos.coords.longitude }; src = 'gps'; }
-    else if (!navigator.geolocation) gpsFail = 'nofix';
+    const cached = lastFix();
+    if (cached) {
+      // Load with the recent fix now; take a fresh one in the background after the data is up
+      loc = { lat: cached.lat, lon: cached.lon }; src = 'gps'; gpsAcc = cached.acc; refine = true;
+      DIAG.info('GEO', `Using last GPS fix from ${Math.round((Date.now() - cached.t) / 60000)} min ago; refreshing in background`);
+    } else {
+      DIAG.info('GEO', 'Requesting GPS location');
+      gpsButton('locating');
+      const pos = await gpsPosition();
+      if (pos) { loc = { lat: pos.coords.latitude, lon: pos.coords.longitude }; src = 'gps'; }
+      else if (!navigator.geolocation) gpsFail = 'nofix';
+    }
   }
   if (!loc) loc = DEFAULT_LOC;
   gpsButton(src === 'manual' ? 'pin' : src === 'gps' ? 'on' : !gpsPrefOn() ? 'off' : (gpsFail || 'nofix'));
