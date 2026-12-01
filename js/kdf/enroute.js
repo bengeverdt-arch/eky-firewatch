@@ -80,6 +80,7 @@ function releaseWakeLock() {
 
 function toggle() {
   active = !active;
+  if (active) hooks.closeList?.(); // phone: the full-screen list would hide the panel
   const btn = document.getElementById('routeBtn');
   btn.classList.toggle('act', active); // outlined = on (text stays short for the phone header)
   btn.setAttribute('aria-pressed', String(active));
