@@ -2,20 +2,35 @@
 // "Which ongoing KDF fire am I most likely headed to?" Uses the phone's GPS track to get a
 // direction of travel, then ranks ongoing fires by how closely their bearing lines up with it.
 // Situational awareness only — never an assignment.
+//
+// Honesty rules baked in:
+//  - KDF blurs each fire ±5 km, so fires within a few degrees of each other can't be told apart.
+//    When several line up, we say so instead of picking one.
+//  - Inaccurate GPS fixes never create a "direction of travel".
+//  - Stopped / winding road / lost signal are stated, and strong wording is suppressed.
 import { kstate } from './state.js';
 import { esc, distMi, bearing, angDiff, cardinal, destination, statusColor } from './util.js';
 
-const BASELINE_MI   = 0.3;   // heading = bearing over the last ~0.3 mi (smooths winding roads)
+const BASELINE_MI   = 0.3;   // heading = bearing over the last ~0.3 mi of travel
+const LONG_MI       = 1.0;   // second, longer chord to detect winding roads
+const WINDING_DEG   = 30;    // chords disagree by more than this → "winding road"
+const MAX_ACC_M     = 50;    // ignore fixes less accurate than this for direction
 const MIN_SPEED_MPS = 2.2;   // ~5 mph — below this the GPS "heading" field is noise
+const STOP_M = 30, STOP_MS = 60000; // no 30 m of movement for 60 s → "stopped"
+const TRACK_MS = 15 * 60000, TRACK_MAX = 900;
 const CONE_DEG = 20, CONE_MI = 60;
 const GOOD_DEG = 15, OK_DEG = 35, BEHIND_DEG = 90;
+const M_PER_MI = 1609.34;
 
-let active = false, watchId = null, wakeLock = null, coneLayer = null;
-let track = [];               // recent fixes { lat, lon, t }
+let active = false, watchId = null, wakeLock = null, coneLayer = null, tickTimer = null;
+let track = [];               // accurate recent fixes { lat, lon, t, acc }
 let heading = null;           // degrees, or null until known
-let headingSrc = '';          // 'gps' | 'track' | 'sim'
-let gpsError = null;
-let hooks = { select: () => {}, relocate: () => {} };
+let headingSrc = '';          // 'track' | 'long' | 'gps' | 'sim'
+let winding = false;
+let lastMove = null;          // { lat, lon, t } last point we moved ≥ STOP_M from
+let gpsError = null, gpsFatal = false;
+let lastHtml = '';
+let hooks = { select: () => {}, relocate: () => {}, restore: () => {} };
 const simMode = new URLSearchParams(location.search).has('sim');
 
 export const isActive = () => active;
@@ -38,13 +53,25 @@ export function initEnroute(h) {
     toggle();
   }
   document.addEventListener('visibilitychange', () => {
-    if (active && document.visibilityState === 'visible' && !wakeLock) requestWakeLock(); // lock is dropped when hidden
+    // the browser drops the lock when the page is hidden; take it back when visible again
+    if (active && !simMode && !gpsFatal && document.visibilityState === 'visible' && !wakeLock) requestWakeLock();
   });
 }
 
 async function requestWakeLock() {
-  try { wakeLock = await navigator.wakeLock?.request('screen'); wakeLock?.addEventListener('release', () => { wakeLock = null; }); }
-  catch { wakeLock = null; }
+  if (!navigator.wakeLock) return;
+  try { await wakeLock?.release(); } catch { /* ignore */ }
+  wakeLock = null;
+  try {
+    const lock = await navigator.wakeLock.request('screen');
+    if (!active || gpsFatal) { lock.release().catch(() => {}); return; } // turned off while we waited
+    wakeLock = lock;
+    lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+  } catch { wakeLock = null; }
+}
+function releaseWakeLock() {
+  const l = wakeLock; wakeLock = null;
+  try { l?.release(); } catch { /* ignore */ }
 }
 
 function toggle() {
@@ -58,55 +85,90 @@ function toggle() {
 }
 
 function start() {
-  track = []; gpsError = null;
+  track = []; lastMove = null; gpsError = null; gpsFatal = false; winding = false; lastHtml = '';
   if (simMode) { heading = +document.querySelector('#routeSim input').value; headingSrc = 'sim'; update(); return; }
   heading = null;
+  if (!navigator.geolocation) { gpsError = 'This device has no GPS / location access.'; gpsFatal = true; update(); return; }
   requestWakeLock();
-  if (!navigator.geolocation) { gpsError = 'This device has no GPS / location access.'; update(); return; }
-  watchId = navigator.geolocation.watchPosition(onFix, err => {
-    gpsError = err.code === 1 ? 'Location permission is off for this site — turn it on to use EN ROUTE.'
-                              : `Can't get a GPS fix (${err.message}).`;
-    update();
-  }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  watchId = navigator.geolocation.watchPosition(onFix, onGpsError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+  tickTimer = setInterval(update, 15000); // keeps "stopped N min" honest when fixes are sparse
   update();
 }
 
 function stop() {
   if (watchId != null) navigator.geolocation.clearWatch(watchId);
   watchId = null;
-  try { wakeLock?.release(); } catch { /* ignore */ }
-  wakeLock = null;
+  clearInterval(tickTimer); tickTimer = null;
+  releaseWakeLock();
   coneLayer?.clearLayers();
+  if (!simMode) hooks.restore(); // e.g. go back to the saved pin's distances
+}
+
+function onGpsError(err) {
+  if (err.code === 1) {
+    // Permission denied: nothing will ever arrive — stop GPS and let the screen sleep
+    gpsError = 'Location permission is off for this site — turn it on in your browser settings to use EN ROUTE.';
+    gpsFatal = true;
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    watchId = null;
+    releaseWakeLock();
+  } else {
+    gpsError = 'GPS signal lost';
+  }
+  update();
 }
 
 function onFix(pos) {
   gpsError = null;
-  const { latitude: lat, longitude: lon, heading: h, speed } = pos.coords;
-  const fix = { lat, lon, t: pos.timestamp };
-  track.push(fix);
-  // keep fixes from roughly the last couple of miles / 10 minutes
-  track = track.filter(p => fix.t - p.t < 10 * 60000).slice(-120);
-  hooks.relocate(lat, lon);
+  const { latitude: lat, longitude: lon, heading: h, speed, accuracy } = pos.coords;
+  const acc = Number.isFinite(accuracy) ? accuracy : 9999;
+  if (acc <= 500) hooks.relocate(lat, lon); // good enough for distances
 
-  // Prefer a bearing over a short baseline of actual travel; fall back to the GPS heading field
-  const anchor = [...track].reverse().find(p => distMi(p.lat, p.lon, lat, lon) >= BASELINE_MI);
-  if (anchor) { heading = bearing(anchor.lat, anchor.lon, lat, lon); headingSrc = 'track'; }
-  else if (typeof h === 'number' && !isNaN(h) && (speed ?? 0) >= MIN_SPEED_MPS) { heading = h; headingSrc = 'gps'; }
+  const t = pos.timestamp || Date.now();
+  if (acc > MAX_ACC_M) { update(); return; } // too coarse to tell direction from
+  const fix = { lat, lon, t, acc };
+  track.push(fix);
+  track = track.filter(p => t - p.t < TRACK_MS).slice(-TRACK_MAX);
+
+  if (!lastMove || distMi(lastMove.lat, lastMove.lon, lat, lon) * M_PER_MI >= STOP_M) lastMove = { lat, lon, t };
+
+  // Newest fix far enough back to give a real chord (padded by both fixes' accuracy)
+  const anchorAt = mi => [...track].reverse().find(p =>
+    distMi(p.lat, p.lon, lat, lon) >= mi + (p.acc + acc) / M_PER_MI);
+  const a1 = anchorAt(BASELINE_MI), a2 = anchorAt(LONG_MI);
+  const hShort = a1 ? bearing(a1.lat, a1.lon, lat, lon) : null;
+  const hLong  = a2 ? bearing(a2.lat, a2.lon, lat, lon) : null;
+  winding = hShort != null && hLong != null && angDiff(hShort, hLong) > WINDING_DEG;
+
+  if (winding)            { heading = hLong;  headingSrc = 'long'; }  // overall direction beats the current switchback
+  else if (hShort != null){ heading = hShort; headingSrc = 'track'; }
+  else if (typeof h === 'number' && Number.isFinite(h) && (speed ?? 0) >= MIN_SPEED_MPS) { heading = h; headingSrc = 'gps'; }
   update();
 }
 
-// Re-rank (called on every fix, and by app.js after each data refresh)
+const stoppedFor = () => (simMode || !lastMove) ? 0 : Date.now() - lastMove.t;
+
+// Angular tolerance within which two fires can't be told apart: KDF's blur radius seen from
+// this distance, plus margin. ±5 km is ~17° at 10 mi, ~2° at 90 mi → floor at 10°.
+function blurDeg(c) {
+  const rMi = (c.i.radius || 5000) / M_PER_MI;
+  return Math.max(10, Math.atan2(rMi, Math.max(c.d, 0.1)) * 180 / Math.PI + 5);
+}
+
+// Re-rank (called on every fix, every 15 s, and by app.js after each data refresh)
 export function update() {
   if (!active) return;
-  const body = document.getElementById('routeBody');
-  const { me } = kstate;
   drawCone();
+  const html = buildHtml();
+  if (html !== lastHtml) { document.getElementById('routeBody').innerHTML = html; lastHtml = html; }
+}
 
-  if (gpsError) { body.innerHTML = `<div class="rt-wait">${esc(gpsError)}</div>`; return; }
+function buildHtml() {
+  const { me } = kstate;
+  if (gpsError && (gpsFatal || heading == null)) return `<div class="rt-wait">${esc(gpsError)}${gpsFatal ? '' : '<br><small>Waiting for a fix…</small>'}</div>`;
   if (heading == null) {
-    body.innerHTML = `<div class="rt-wait">Waiting for you to start moving…<br>
-      <small>Direction of travel comes from your last ~${BASELINE_MI} mi of driving.</small></div>`;
-    return;
+    return `<div class="rt-wait">Waiting for you to start moving…<br>
+      <small>Direction of travel comes from your last ~${BASELINE_MI} mi of driving with a good GPS fix.</small></div>`;
   }
 
   const cands = kstate.incidents.filter(i => i.ongoing && i.inFeed)
@@ -114,39 +176,62 @@ export function update() {
       const d = distMi(me.lat, me.lon, i.lat, i.lon), b = bearing(me.lat, me.lon, i.lat, i.lon);
       return { i, d, b, off: angDiff(heading, b) };
     })
-    .sort((a, b) => a.off - b.off || a.d - b.d);
+    .sort((a, b) => a.off - b.off);
 
-  if (!cands.length) {
-    body.innerHTML = `<div class="rt-wait">No ongoing KDF fires right now<br><small>(nothing Reported, Active, or Contained).</small></div>`;
-    return;
-  }
-  const ahead = cands.filter(c => c.off <= BEHIND_DEG);
-  const top = ahead[0];
+  const stopMs = stoppedFor();
+  const stopped = stopMs > STOP_MS;
+  const notes = [];
+  if (stopped) notes.push(`Stopped — showing your last direction of travel (${Math.round(stopMs / 60000) || 1} min ago)`);
+  if (winding) notes.push('Winding road — using your overall direction over the last mile');
+  if (gpsError) notes.push(`${esc(gpsError)} — showing last known`);
+  if (headingSrc === 'gps') notes.push('Direction from GPS compass — less steady until you\'ve driven a bit');
   const hdgTxt = `Heading ${Math.round(heading)}° ${cardinal(heading)}${headingSrc === 'sim' ? ' (simulated)' : ''}`;
-  if (!top) {
-    body.innerHTML = `<div class="rt-top"><div class="rt-kicker">NO ONGOING FIRE AHEAD OF YOU</div>
-      <div class="rt-meta">${hdgTxt}. Every ongoing fire is more than ${BEHIND_DEG}° off your direction of travel.</div></div>
-      ${altList(cands.slice(0, 3))}`;
-    return;
+  const noteHtml = `<div class="rt-hdg">${hdgTxt}${notes.length ? `<br>${notes.join('<br>')}` : ''}</div>`;
+  const weakCtx = stopped || winding || !!gpsError || headingSrc === 'gps';
+
+  if (!cands.length)
+    return `<div class="rt-wait">No ongoing KDF fires right now<br><small>(nothing Reported, Active, or Contained on KDF's list).</small></div>`;
+
+  const ahead = cands.filter(c => c.off <= BEHIND_DEG);
+  if (!ahead.length) {
+    return `<div class="rt-top"><div class="rt-kicker">NO ONGOING FIRE AHEAD OF YOU</div>
+      <div class="rt-meta">Every ongoing fire is more than ${BEHIND_DEG}° off your direction of travel.</div></div>
+      ${altList(cands.slice(0, 3))}${noteHtml}`;
   }
-  const kicker = top.off <= GOOD_DEG ? 'LINES UP WITH YOUR HEADING'
+
+  // Fires that line up about as well as the best one, given the blur → can't tell them apart
+  const best = ahead[0];
+  const group = ahead.filter(c => c.off - best.off <= blurDeg(c)).sort((a, b) => a.d - b.d);
+  const rest = ahead.filter(c => !group.includes(c)).concat(cands.filter(c => c.off > BEHIND_DEG));
+
+  if (group.length > 1) {
+    return `<div class="rt-top rt-multi"><div class="rt-kicker">${group.length} FIRES IN THIS DIRECTION — CAN'T TELL WHICH</div>
+        <div class="rt-meta">KDF blurs locations ~3 mi, so these line up about equally. Nearest first:</div></div>
+      <div class="rt-alt rt-group">${group.map(c => candBtn(c, true)).join('')}</div>
+      ${altList(rest.slice(0, 2))}${noteHtml}`;
+  }
+
+  const top = best;
+  const kicker = weakCtx && top.off <= OK_DEG ? 'POSSIBLY AHEAD — DIRECTION UNCERTAIN'
+               : top.off <= GOOD_DEG ? 'LINES UP WITH YOUR HEADING'
                : top.off <= OK_DEG   ? 'ROUGHLY AHEAD OF YOU'
                : 'CLOSEST MATCH — NOT A STRONG LINE-UP';
-  body.innerHTML = `
+  const weakName = top.off > OK_DEG || weakCtx;
+  return `
     <button class="rt-top" data-num="${esc(top.i.number)}" style="--c:${statusColor(top.i.status)}">
       <div class="rt-kicker">${kicker}</div>
-      <div class="rt-name ${top.off > OK_DEG ? 'weak' : ''}">${esc(top.i.name.toUpperCase())}</div>
-      <div class="rt-meta">${Math.round(top.d)} mi ${cardinal(top.b)} · ${Math.round(top.off)}° off heading · ${esc(top.i.county || '—')} Co · ${esc(top.i.status)}</div>
+      <div class="rt-name ${weakName ? 'weak' : ''}">${esc(top.i.name.toUpperCase())}</div>
+      <div class="rt-meta">~${Math.round(top.d)} mi ${cardinal(top.b)} · ${Math.round(top.off)}° off heading · ${esc(top.i.county || '—')} Co · ${esc(top.i.status)}</div>
     </button>
-    ${altList(cands.filter(c => c !== top).slice(0, 3))}
-    <div class="rt-hdg">${hdgTxt}</div>`;
+    ${altList(rest.slice(0, 3))}${noteHtml}`;
 }
 
+function candBtn(c, strong) {
+  return `<button data-num="${esc(c.i.number)}" class="${strong ? 'strong' : ''}"><span>${esc(c.i.name)}</span>
+    <span>~${Math.round(c.d)} mi · ${Math.round(c.off)}° off</span></button>`;
+}
 function altList(list) {
-  if (!list.length) return '';
-  return `<div class="rt-alt">${list.map(c => `
-    <button data-num="${esc(c.i.number)}"><span>${esc(c.i.name)}</span>
-      <span>${Math.round(c.d)} mi · ${Math.round(c.off)}° off</span></button>`).join('')}</div>`;
+  return list.length ? `<div class="rt-alt">${list.map(c => candBtn(c, false)).join('')}</div>` : '';
 }
 
 function drawCone() {
