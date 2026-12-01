@@ -61,6 +61,20 @@ async function fetchTiles(g, onProgress, signal) {
     }
   }
   await Promise.all(Array.from({ length: 8 }, worker));
+
+  // One slower second pass over whatever failed (screen lock, flaky cell)
+  const retry = jobs.filter(j => !j.bytes);
+  if (retry.length) {
+    await sleep(1500);
+    let k = 0, fixed = 0;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (k < retry.length) {
+        const j = retry[k++];
+        j.bytes = await fetchTile(TILE_URL(g.z, g.tx0 + j.c, g.ty0 + j.r), signal);
+        onProgress(jobs.length - retry.length + ++fixed, jobs.length, 'retry');
+      }
+    }));
+  }
   return jobs;
 }
 
