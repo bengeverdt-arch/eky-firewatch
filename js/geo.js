@@ -94,12 +94,15 @@ export async function resolveLocation() {
       if (typeof lat === 'number' && typeof lon === 'number') { loc = { lat, lon }; src = 'manual'; }
     } catch { localStorage.removeItem('fwManualLoc'); }
   }
-  if (!loc) {
+  if (!loc && gpsPrefOn()) {
     DIAG.info('GEO', 'Requesting GPS location');
+    gpsButton('locating');
     const pos = await gpsPosition();
     if (pos) { loc = { lat: pos.coords.latitude, lon: pos.coords.longitude }; src = 'gps'; }
+    else if (!navigator.geolocation) gpsFail = 'nofix';
   }
   if (!loc) loc = DEFAULT_LOC;
+  gpsButton(src === 'manual' ? 'pin' : src === 'gps' ? 'on' : !gpsPrefOn() ? 'off' : (gpsFail || 'nofix'));
 
   state.LAT = loc.lat;
   state.LON = loc.lon;
