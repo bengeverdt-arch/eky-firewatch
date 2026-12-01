@@ -53,6 +53,23 @@ function render() {
   renderList(list);
   drawIncidents(list);
   renderHealth();
+  if (routeActive()) updateRoute();
+}
+
+// En-route GPS fixes arrive ~1/s. Move "you" every fix, but only re-render the list/map when
+// you've moved a bit or every 10 s.
+let lastRelocate = { lat: null, lon: null, t: 0 };
+function relocate(lat, lon) {
+  kstate.me = { lat, lon, label: 'you', source: 'gps' };
+  const moved = lastRelocate.lat == null ? Infinity : distMi(lastRelocate.lat, lastRelocate.lon, lat, lon);
+  drawMe();
+  if (moved > 0.05 || Date.now() - lastRelocate.t > 10000) {
+    lastRelocate = { lat, lon, t: Date.now() };
+    render();
+  } else {
+    withGeo();
+    updateRoute();
+  }
 }
 
 // ── Health strip: the one place a broken connection or recorder becomes visible ──
