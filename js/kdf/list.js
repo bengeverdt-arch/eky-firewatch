@@ -25,6 +25,18 @@ export function renderChips() {
             aria-pressed="${kstate.filters.has(s)}"><i></i>${s.toUpperCase()} <b>${counts[s] || 0}</b></button>`).join('');
 }
 
+// Visible line saying where distances are measured from (a title attribute is invisible on phones)
+function renderFrom() {
+  const el = document.getElementById('kdfFrom');
+  if (!el) return;
+  const src = kstate.me.source;
+  el.textContent =
+    src === 'gps'    ? 'Straight-line distances from your GPS position.' :
+    src === 'manual' ? 'Distances from your saved pin (set on the Weather page — "⊕ GPS" there clears it).' :
+                       'Distances from London, KY (default) — allow location access for distances from you.';
+  el.classList.toggle('warn', src !== 'gps');
+}
+
 export function renderList(list) {
   const total = kstate.incidents.length;
   document.getElementById('kdfCount').textContent = total ? `${list.length} OF ${total}` : '—';
