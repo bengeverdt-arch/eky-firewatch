@@ -291,7 +291,9 @@ window.addEventListener('DOMContentLoaded', async () => {
     const open = layers.classList.toggle('open');
     layersBtn.setAttribute('aria-expanded', String(open));
   });
-  layers.addEventListener('click', () => { layers.classList.remove('open'); layersBtn.setAttribute('aria-expanded', 'false'); });
+  const closeLayers = () => { layers.classList.remove('open'); layersBtn.setAttribute('aria-expanded', 'false'); };
+  layers.addEventListener('click', closeLayers);           // picking a layer closes the menu
+  document.addEventListener('click', e => { if (!e.target.closest('#kdfLayers, #bLayers')) closeLayers(); });
   const dropped = document.getElementById('kdfDropped');
   dropped.checked = kstate.showDropped;
   document.body.classList.toggle('kdf-show-dropped', kstate.showDropped);
