@@ -317,7 +317,7 @@ export async function pollKDF(env) {
       }
     }
 
-    // Log row + prune go in the same transaction
+    // All incident/event writes: one transaction
     const results = stmts.length ? await db.batch(stmts) : [];
     for (const type of Object.keys(evIdx))
       log[`${type}_count`] = evIdx[type].reduce((n, i) => n + (results[i]?.meta?.changes || 0), 0);
