@@ -55,10 +55,13 @@ export function showGpsHelp(onRetry) {
         <button class="gh-close">CLOSE</button>
       </div>
     </div>`;
+  const onKey = e => { if (e.key === 'Escape') close(); };
+  const close = () => { box.remove(); document.removeEventListener('keydown', onKey); };
   box.addEventListener('click', e => {
-    if (e.target === box || e.target.closest('.gh-close')) box.remove();
-    if (e.target.closest('.gh-retry')) { box.remove(); primeGpsPrompt(); onRetry?.(); }
+    if (e.target === box || e.target.closest('.gh-close')) close();
+    if (e.target.closest('.gh-retry')) { close(); primeGpsPrompt(); onRetry?.(); }
   });
+  document.addEventListener('keydown', onKey);
   document.body.appendChild(box);
 }
 
