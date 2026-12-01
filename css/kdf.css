@@ -36,7 +36,13 @@ body.kdf header { position:relative; flex:0 0 var(--khdr); height:var(--khdr); p
 html.light #kdfMap .leaflet-control-attribution { background:rgba(255,255,255,.55) !important; color:#5a6480; }
 
 /* ── sidebar ── */
-.kgrab { display:none; }
+/* "☰ LIST" header button — phones only (desktop always shows the sidebar) */
+.klistbtn { display:none; align-items:center; gap:5px; font-family:var(--cond); font-weight:800; font-size:13px; letter-spacing:.8px;
+  min-height:38px; padding:6px 10px; border-radius:4px; cursor:pointer; color:var(--text); background:var(--s2); border:1px solid var(--border2); }
+.klistbtn[aria-expanded="true"] { background:var(--text); color:var(--bg); border-color:var(--text); }
+/* no pull-to-refresh / page bounce on this page — scrolling the list must only scroll the list */
+html:has(body.kdf), body.kdf { overscroll-behavior:none; }
+#kdfList { overscroll-behavior:contain; }
 .kside-head { padding:10px 12px 8px; border-bottom:1px solid var(--border); }
 /* row 1: FIRES 5 OF 5 ............ [Nearest ▾] */
 .ktitle { display:flex; justify-content:space-between; align-items:center; gap:8px;
