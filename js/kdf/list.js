@@ -1,6 +1,7 @@
 // ── KDF FIRES page: sidebar (filter chips, sort, incident cards) ──
 import { kstate, saveFilters } from './state.js';
 import { FILTER_STATUSES, statusColor, esc, ago, fmtAcres, cardinal, fmtDT } from './util.js';
+import { TRACKING_SINCE } from './history.js';
 
 // Incidents passing the status filters. Statuses we don't filter on (Out, Closed, anything new
 // KDF invents) are always shown, so nothing silently disappears.
