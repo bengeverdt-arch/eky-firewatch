@@ -18,6 +18,50 @@ export function hasSavedPin() {
   } catch { return false; }
 }
 
+// Ask for location permission from inside the tap itself. Some browsers (iOS Safari) only show
+// the "Allow location?" prompt for requests made directly from a user gesture, and our real
+// request may run later after other awaits. The result is ignored; it just primes the prompt.
+export function primeGpsPrompt() {
+  try { navigator.geolocation?.getCurrentPosition(() => {}, () => {}, { timeout: 15000, maximumAge: 60000 }); } catch { /* ignore */ }
+}
+
+// Is permission permanently denied for this site? (null = unknown / API missing, e.g. older Safari)
+export async function gpsDenied() {
+  try { return (await navigator.permissions?.query({ name: 'geolocation' }))?.state === 'denied'; } catch { return null; }
+}
+
+// Browsers never re-prompt once the user said "Don't Allow" — explain how to turn it back on.
+export function showGpsHelp(onRetry) {
+  document.getElementById('gpsHelp')?.remove();
+  const ios = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const box = document.createElement('div');
+  box.id = 'gpsHelp';
+  box.className = 'gpshelp';
+  box.innerHTML = `
+    <div class="gh-card" role="dialog" aria-label="Turn on location">
+      <div class="gh-title">⚠ LOCATION IS BLOCKED FOR THIS SITE</div>
+      <div class="gh-text">Your browser won't ask again after "Don't Allow" — it has to be turned back on in settings:</div>
+      ${ios ? `
+      <ol class="gh-steps">
+        <li>Tap <b>aA</b> (or the page icon) at the left of the address bar → <b>Website Settings</b> → <b>Location</b> → <b>Allow</b>.</li>
+        <li>If that's already Allow: iPhone <b>Settings → Privacy &amp; Security → Location Services</b> → make sure it's on, and <b>Safari Websites</b> is set to <b>While Using</b>.</li>
+      </ol>` : `
+      <ol class="gh-steps">
+        <li>Tap the icon at the left of the address bar (🔒 or ⚙) → <b>Permissions</b> (or Site settings) → <b>Location</b> → <b>Allow</b>.</li>
+        <li>If that's already Allow: phone <b>Settings → Location</b> → make sure it's on and Chrome is allowed.</li>
+      </ol>`}
+      <div class="gh-btns">
+        <button class="gh-retry">TRY AGAIN</button>
+        <button class="gh-close">CLOSE</button>
+      </div>
+    </div>`;
+  box.addEventListener('click', e => {
+    if (e.target === box || e.target.closest('.gh-close')) box.remove();
+    if (e.target.closest('.gh-retry')) { box.remove(); primeGpsPrompt(); onRetry?.(); }
+  });
+  document.body.appendChild(box);
+}
+
 // state: 'on' | 'locating' | 'pin' | 'off' | 'blocked' | 'nofix'
 const LOOK = {
   on:       { cls: 'on',    txt: '◉ GPS ON',                    tip: 'Using your phone\'s GPS. Tap to turn GPS off.' },
