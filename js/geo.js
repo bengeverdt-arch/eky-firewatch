@@ -145,6 +145,8 @@ export async function resolveLocation() {
 export async function refineGps() {
   if (state.locationSource !== 'gps') return false;
   const pos = await gpsPosition();
+  // The user may have turned GPS off / dropped a pin while we waited — don't override that
+  if (state.locationSource !== 'gps' || !gpsPrefOn() || localStorage.getItem('fwManualLoc')) return false;
   if (!pos) {
     if (gpsFail === 'blocked') {                // permission revoked → stop pretending we have GPS
       try { localStorage.removeItem(LAST_KEY); } catch { /* ignore */ }
