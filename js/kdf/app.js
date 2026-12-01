@@ -185,6 +185,7 @@ async function load() {
     kstate.meta = d.meta || null;
     kstate.lastLoadOk = new Date();
     kstate.lastLoadError = null;
+    saveList(d);
     // Selected incident vanished from the list → close its drawer
     if (kstate.selected && !kstate.incidents.some(i => i.number === kstate.selected)) closeDrawer();
   } catch (e) {
