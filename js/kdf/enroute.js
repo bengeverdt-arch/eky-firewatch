@@ -195,8 +195,9 @@ function buildHtml() {
   if (gpsError) notes.push(`${esc(gpsError)} — showing last known`);
   if (headingSrc === 'gps') notes.push('Direction from GPS compass — less steady until you\'ve driven a bit');
   const hdgTxt = `Heading ${Math.round(heading)}° ${cardinal(heading)}${headingSrc === 'sim' ? ' (simulated)' : ''}`;
-  const noteHtml = `<div class="rt-hdg">${hdgTxt}${notes.length ? `<br>${notes.join('<br>')}` : ''}</div>`;
-  const weakCtx = stopped || winding || !!gpsError || headingSrc === 'gps';
+  // Uncertainty notes are big + amber — they change how much to trust the line above
+  const noteHtml = `${notes.length ? `<div class="rt-warn">⚠ ${notes.join('<br>⚠ ')}</div>` : ''}<div class="rt-hdg">${hdgTxt}</div>`;
+  const weakCtx = stopped || winding || turnedAround || !!gpsError || headingSrc === 'gps';
 
   if (!cands.length)
     return `<div class="rt-wait">No ongoing KDF fires right now<br><small>(nothing Reported, Active, or Contained on KDF's list).</small></div>`;
