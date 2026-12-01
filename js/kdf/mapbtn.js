@@ -22,7 +22,7 @@ function render(i) {
     h += busy
       ? `<div class="km-note">Busy building the ${esc(busy)} map — one at a time.</div>`
       : `<button class="km-btn" id="kmBuild">🗺 BUILD MAP FOR AVENZA</button>
-         <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams and KDF's circle · about 11 MB · takes ~1 min.
+         <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams and KDF's circle · about 15 MB · takes 30–60 s.
            Needs signal. Keep the screen on while it builds.</div>`;
   } else if (b.state === 'building') {
     h += `<div class="km-bar"><div style="width:${b.pct || 2}%"></div></div><div class="km-note">${esc(b.label)}</div>`;
