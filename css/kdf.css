@@ -214,8 +214,7 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kchip { padding:9px 11px; font-size:10.5px; }
   .krow select { padding:8px 8px; font-size:11px; }
   .krow label { padding:6px 0; }
-  .kctl { left:10px; right:10px; max-width:none; justify-content:flex-start; }
-  .kbtn { padding:11px 10px; font-size:9.5px; }
+  .kbtn { padding:11px 12px; font-size:10px; }
   .kd-x { padding:10px 14px; font-size:14px; }
   .kd-link { padding:13px 6px; }
   #kdfLegend { display:none; }
