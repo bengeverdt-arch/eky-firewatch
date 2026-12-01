@@ -62,14 +62,16 @@ export function drawIncidents(list) {
   if (!incLayer) return;
   incLayer.clearLayers();
   for (const i of list) {
-    const c = statusColor(i.status);
+    // Fires that left KDF's list: faint grey dotted outline, no fill
+    const c = i.inFeed ? statusColor(i.status) : statusColor('Out');
     const sel = kstate.selected === i.number;
     const circ = L.circle([i.lat, i.lon], {
-      radius: i.radius, pane: 'incPane', color: c, weight: sel ? 4 : 2, opacity: 0.95,
-      fillColor: c, fillOpacity: sel ? 0.32 : (i.ongoing ? 0.2 : 0.1),
-      dashArray: i.ongoing ? null : '6 5',
+      radius: i.radius, pane: 'incPane', color: c, weight: sel ? 4 : (i.inFeed ? 2 : 1.5), opacity: i.inFeed ? 0.95 : 0.7,
+      fillColor: c, fillOpacity: sel ? 0.32 : (!i.inFeed ? 0.03 : i.ongoing ? 0.2 : 0.1),
+      dashArray: i.ongoing ? null : (i.inFeed ? '6 5' : '2 5'),
     });
-    circ.bindTooltip(esc(i.name), { permanent: true, direction: 'center', className: 'kdf-lbl' + (sel ? ' sel' : '') });
+    circ.bindTooltip(esc(i.name), { permanent: true, direction: 'center',
+      className: 'kdf-lbl' + (sel ? ' sel' : '') + (i.inFeed ? '' : ' gone') });
     // On phones, re-aim so the tapped fire isn't hidden under the drawer
     circ.on('click', e => { L.DomEvent.stopPropagation(e); onSelect(i.number, window.matchMedia('(max-width: 760px)').matches); });
     circ.addTo(incLayer);
