@@ -6,10 +6,6 @@ import { initList, renderChips, renderList, sortedVisible } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 
 const REFRESH_MS = 2 * 60 * 1000; // worker caches /kdf 60 s; the poller updates every 5 min
-// The worker's edge cache is keyed by URL and survives worker deploys. Bump this when the
-// /kdf response shape changes so the page never reads a pre-deploy cached copy.
-// (Constant per release — never per request, or the 60 s cache stops protecting D1.)
-export const API_V = 1;
 // Health thresholds (minutes since the last successful poll). Poller runs every 5 min.
 const FRESH_MIN = 12, DELAYED_MIN = 30;
 const KNOWN_STATUSES = ['Reported', 'Active', 'Contained', 'Controlled', 'Out', 'Closed'];
