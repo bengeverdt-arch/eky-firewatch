@@ -53,8 +53,10 @@ export function renderList(list) {
     return;
   }
   const meLabel = ` from ${kstate.me.label}`;
+  const droppedNote = kstate.showDropped && !kstate.incidents.some(i => !i.inFeed)
+    ? `<div class="kempty">No fires have left KDF's list in the last 2 weeks${kstate.meta?.source === 'live' ? ' (history unavailable while our recorder is down)' : ''}.<br>Tracking began Dec 1, 2026.</div>` : '';
   el.innerHTML = list.map(i => `
-    <button class="kcard ${kstate.selected === i.number ? 'sel' : ''}" data-num="${esc(i.number)}" style="--c:${statusColor(i.status)}">
+    <button class="kcard ${kstate.selected === i.number ? 'sel' : ''} ${i.inFeed ? '' : 'gone'}" data-num="${esc(i.number)}" style="--c:${i.inFeed ? statusColor(i.status) : 'var(--st-out)'}">
       <span class="kc-name"><span>${esc(i.name.toUpperCase())}</span>
         <span class="kc-dist" title="Straight-line distance to the center of KDF's approximate area,${esc(meLabel)}">~${Math.round(i.dist)} mi ${cardinal(i.brg)}</span></span>
       <span class="kc-line"><span class="kpill" style="--c:${statusColor(i.status)}">${esc(i.status.toUpperCase())}</span>
