@@ -63,6 +63,7 @@ export async function fetchFEMS(wxReady) {
 
   if (state.fm.fm1==null && state.fm.fm10==null && state.fm.fm100==null) {
     DIAG.warn('FEMS','All FM values null — check Worker CSV parsing');
+    await wxReady?.catch(() => {});
     useFMEstimate(); return;
   }
 
