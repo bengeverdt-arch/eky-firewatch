@@ -24,6 +24,12 @@ function mapsWorker() {
   return swReady ||= (async () => {
     if (!('serviceWorker' in navigator) || !window.caches) return false;
     try {
+      // Already installed → good to go (registering again needs signal; do it in the background)
+      const have = await navigator.serviceWorker.getRegistration('/maps/');
+      if (have?.active && new URL(have.scope).pathname === '/maps/') {
+        navigator.serviceWorker.register('/maps/sw.js', { scope: '/maps/' }).catch(() => {});
+        return true;
+      }
       const reg = await navigator.serviceWorker.register('/maps/sw.js', { scope: '/maps/' });
       if (reg.active) return true;
       // This page is outside /maps/, so serviceWorker.ready never fires here — watch the worker itself
