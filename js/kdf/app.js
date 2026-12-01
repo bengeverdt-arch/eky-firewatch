@@ -209,6 +209,11 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (linked && kstate.incidents.some(i => i.number === linked)) select(linked, true);
   else { if (linked) setHash(null); fitAll(sortedVisible()); } // unknown/old link → just show everything
   setInterval(load, REFRESH_MS);
+  // A #n= link followed while the page is already open
+  window.addEventListener('hashchange', () => {
+    const n = hashNumber();
+    if (n && n !== kstate.selected && kstate.incidents.some(i => i.number === n)) select(n, true);
+  });
   // Coming back to the tab after a while → refresh right away
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && minutesSince(kstate.lastLoadOk) > 1) load();
