@@ -44,43 +44,60 @@ function withGeo() {
 
 // ── Render everything from state ──
 function render() {
+  renderHealth(); // first, so a map drawing error can never leave the strip stale
   withGeo();
-  renderChips();
   const list = sortedVisible();
+  // Selected fire filtered out of view → close its drawer rather than leave it orphaned
+  if (kstate.selected && !list.some(i => i.number === kstate.selected)) {
+    closeDrawerEl(); kstate.selected = null; setHash(null);
+  }
+  renderChips();
   renderList(list);
   drawIncidents(list);
   renderHealth();
 }
 
-// ── Health strip: the one place a broken collector becomes visible ──
+// ── Health strip: the one place a broken connection or recorder becomes visible ──
+// Two separate clocks matter:
+//   - lastLoadOk: when THIS PAGE last got data from the worker (truck lost signal?)
+//   - meta.last_ok: when the worker's 5-min recorder last read KDF successfully
 function renderHealth() {
   const el = document.getElementById('kdfHealth');
   const m = kstate.meta;
-  const set = (cls, html) => { el.className = `kh ${cls}`; el.innerHTML = `<span class="kh-dot"></span>${html}`; };
+  const set = (cls, html) => { el.className = `kh ${cls}`; el.innerHTML = `<span class="kh-dot"></span><span>${html}</span>`; };
   const n = kstate.incidents.length, on = kstate.incidents.filter(i => i.ongoing && i.inFeed).length;
-  const counts = `${n} incident${n === 1 ? '' : 's'} · ${on} ongoing`;
+  const counts = `${n} fire${n === 1 ? '' : 's'} listed · ${on} ongoing`;
 
-  if (!m) {
-    if (kstate.lastLoadError) set('bad', `Can't reach KDF data (${esc(kstate.lastLoadError)}). Retrying every 2 min.`);
-    else set('warn', 'Loading KDF data…');
-    return;
+  // 1. This page can't reach the worker
+  if (kstate.lastLoadError) {
+    if (!kstate.lastLoadOk) {
+      set('bad', `Can't reach KDF data (${esc(kstate.lastLoadError)}). Retrying every 2 min.`);
+      return;
+    }
+    const pageMin = minutesSince(kstate.lastLoadOk);
+    if (pageMin > DELAYED_MIN || !m) {
+      set('bad', `NO CONNECTION — showing KDF data from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)}). Retrying every 2 min. · ${counts}`);
+      return;
+    }
   }
+  if (!m) { set('warn', 'Loading KDF data…'); return; }
+
+  const lostConn = kstate.lastLoadError ? `Connection lost — showing data from ${fmtTime(kstate.lastLoadOk)}. ` : '';
   const lastOk = toDate(m.last_ok?.ran_at);
   const okMin = minutesSince(lastOk);
-  const pollErr = m.last_poll && !m.last_poll.ok ? m.last_poll.error : null;
-  const loadNote = kstate.lastLoadError
-    ? ` · <b>page refresh failed ${esc(kstate.lastLoadError)} — showing data loaded ${fmtTime(kstate.lastLoadOk)}</b>` : '';
+  const pollErr = m.last_poll && !m.last_poll.ok ? ` (${esc(m.last_poll.error)})` : '';
 
+  // 2. Worker data, judged by how old KDF's latest read is
   if (m.source === 'db' && !m.stale && okMin <= FRESH_MIN) {
-    set('ok', `KDF data current · checked ${ago(lastOk)} · ${counts}${loadNote}`);
+    set(lostConn ? 'warn' : 'ok', `${lostConn}KDF data current · updated ${ago(lastOk)} · ${counts}`);
   } else if (m.source === 'db' && !m.stale && okMin <= DELAYED_MIN) {
-    set('warn', `KDF check delayed — last good check ${ago(lastOk)}${pollErr ? ` (${esc(pollErr)})` : ''} · ${counts}${loadNote}`);
+    set('warn', `${lostConn}KDF updates delayed — last update ${ago(lastOk)}${pollErr} · ${counts}`);
   } else if (m.source === 'live') {
-    const why = lastOk ? `history collector last worked ${ago(lastOk)}` : 'history collector has not run yet';
-    set('warn', `Showing KDF's live list directly — ${why}${pollErr ? ` (${esc(pollErr)})` : ''} · ${counts}${loadNote}`);
+    const rec = lastOk ? `last worked ${ago(lastOk)}` : 'not running yet';
+    set('warn', `${lostConn}Live from KDF · our 5-min recorder is ${rec}${pollErr}, so fire history may have gaps · ${counts}`);
   } else {
-    set('bad', `KDF data may be OUT OF DATE — last good check ${lastOk ? `${fmtTime(lastOk)} (${ago(lastOk)})` : 'unknown'}` +
-        `${m.live_error ? `; KDF not responding (${esc(m.live_error)})` : ''} · ${counts}${loadNote}`);
+    set('bad', `${lostConn}KDF data may be OUT OF DATE — last update ${lastOk ? `${fmtTime(lastOk)} (${ago(lastOk)})` : 'unknown'}` +
+        `${m.live_error ? ` · KDF not responding` : ''} · ${counts}`);
   }
 }
 
