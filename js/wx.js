@@ -4,6 +4,18 @@ import { workerFetch } from './api.js';
 import { DIAG, setSplash } from './diag.js';
 import { recalc, c_T, c_RH, c_W, d2c, setV } from './calc.js';
 
+// Location heading describes WHERE the data is for, not which station reported it.
+// Called right after the location is decided (so it never lags the GPS button), and again by fetchNWS.
+export function showLocation() {
+  const srcLbl = { gps:'GPS', manual:'Manual' }[state.locationSource] || 'Default';
+  document.getElementById('wxLocName').textContent =
+    state.locationSource === 'gps' ? 'YOUR LOCATION'
+    : state.locationSource === 'manual' ? 'PINNED LOCATION'
+    : 'LONDON, KY';
+  document.getElementById('wxLocSub').textContent =
+    `${state.LAT.toFixed(3)}°N ${Math.abs(state.LON).toFixed(3)}°W · ${srcLbl}`;
+}
+
 export async function fetchNWS() {
   DIAG.info('NWS', `Calling Worker /nws endpoint`);
 
