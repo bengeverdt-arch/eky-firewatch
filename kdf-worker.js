@@ -387,39 +387,60 @@ function toFeature(r) {
 // GET /kdf[?dropped=1&days=14]
 // Current KDF incidents. Served from D1 when the poller is healthy; otherwise straight from
 // the live feed (validated) so the page still works before/without the database.
+//
+// Order of preference:
+//   1. DB, when the poller succeeded within STALE_AFTER_MIN      → meta.source 'db'
+//   2. Live feed (one quick try), when the poller is stale/absent → meta.source 'live'
+//   3. Last-known DB rows, when the live feed also fails          → meta.source 'db', stale: true
+//   4. 502 only if there is nothing at all to show.
 export async function handleKdf(url, env, json, err) {
   const includeDropped = url.searchParams.get('dropped') === '1';
   const days = Math.min(90, Math.max(1, parseInt(url.searchParams.get('days') || '14', 10) || 14));
+  const generated_at = new Date().toISOString();
   let status = null, dbError = null;
+
+  const readDb = async () => {
+    const since = new Date(Date.now() - days * 864e5).toISOString();
+    const { results } = await env.DB.prepare(
+      `SELECT ${PUBLIC_COLS.join(', ')} FROM kdf_incidents
+        WHERE in_feed = 1 ${includeDropped ? 'OR dropped_at >= ?' : ''}
+        ORDER BY discovered_at DESC`
+    ).bind(...(includeDropped ? [since] : [])).all();
+    return results.map(toFeature);
+  };
 
   if (env.DB) {
     try {
       status = await pollStatus(env.DB);
       const okAge = status.last_ok ? (Date.now() - Date.parse(status.last_ok.ran_at)) / 60000 : Infinity;
-      if (okAge <= STALE_AFTER_MIN) {
-        const since = new Date(Date.now() - days * 864e5).toISOString();
-        const { results } = await env.DB.prepare(
-          `SELECT ${PUBLIC_COLS.join(', ')} FROM kdf_incidents
-            WHERE in_feed = 1 ${includeDropped ? 'OR dropped_at >= ?' : ''}
-            ORDER BY discovered_at DESC`
-        ).bind(...(includeDropped ? [since] : [])).all();
-        return json({ type: 'FeatureCollection', features: results.map(toFeature),
-                      meta: { source: 'db', generated_at: new Date().toISOString(), ...status } });
-      }
+      if (okAge <= STALE_AFTER_MIN)
+        return json({ type: 'FeatureCollection', features: await readDb(),
+                      meta: { source: 'db', stale: false, generated_at, ...status } });
     } catch (e) {
       dbError = e.message;
     }
   }
 
-  // Live fallback (poller not set up, stale, or DB error)
+  let liveError;
   try {
-    const { records, total, skipped } = await fetchKdfFeed();
+    const { records, total, skipped } = await fetchKdfFeed(QUICK_FETCH);
     return json({ type: 'FeatureCollection', features: records.map(toFeature),
-                  meta: { source: 'live', generated_at: new Date().toISOString(), feed_count: total,
+                  meta: { source: 'live', stale: false, generated_at, feed_count: total,
                           skipped_count: skipped.length, db_error: dbError, ...(status || {}) } });
   } catch (e) {
-    return err('KDF feed unavailable', e.message, 502);
+    liveError = e.message;
   }
+
+  // Both the poller and the live feed are down — show last-known data, clearly marked stale
+  if (env.DB && status?.last_ok) {
+    try {
+      return json({ type: 'FeatureCollection', features: await readDb(),
+                    meta: { source: 'db', stale: true, live_error: liveError, generated_at, ...status } });
+    } catch (e) {
+      dbError = e.message;
+    }
+  }
+  return err('KDF feed unavailable', [liveError, dbError].filter(Boolean).join(' | '), 502);
 }
 
 // GET /kdf/incident?n=261593550 — one incident + its full event history
