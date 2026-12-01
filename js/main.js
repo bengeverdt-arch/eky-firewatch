@@ -96,6 +96,7 @@ window.toggleImagery        = toggleImagery;
 window.enterPinMode         = () => enterPinMode((lat, lon) => { setManualLocation(lat, lon); loadAll(); });
 window.useGPS               = () => { clearManualLocation(); loadAll(); };
 window.toggleGPS            = () => { toggleGpsPref(); loadAll(); };
+window.toggleRespLog        = toggleRespLog;
 window.toggleRadarPlay      = toggleRadarPlay;
 window.stepRadar            = stepRadar;
 window.toggleFmLayer        = toggleFmLayer;
