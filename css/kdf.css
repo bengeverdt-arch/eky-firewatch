@@ -206,7 +206,7 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
 
 /* ── phone ── */
 @media (max-width:760px) {
-  :root { --khdr:50px; --kstrip:28px; --peek:58px; }
+  :root { --khdr:50px; --kstrip:28px; --peek:0px; } /* no bottom sheet any more */
   body.kdf header { padding:0 10px; flex-wrap:nowrap; }
   body.kdf .hname, body.kdf .hsub, body.kdf .hclock { display:none; }
   .kh { padding:5px 10px; font-size:9.5px; align-items:flex-start; }
