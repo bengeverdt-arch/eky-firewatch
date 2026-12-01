@@ -2,6 +2,32 @@
 import { kstate } from './state.js';
 import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal, API_V } from './util.js';
 import { loadHistory, renderHistory, renderHistoryError } from './history.js';
+import { setResponded, attachHold } from '../responded.js';
+
+// "✓ responded" — deliberately faint, press-and-hold only. Hidden if the log can't be reached.
+function renderResp(i) {
+  const el = document.getElementById('kdResp');
+  if (!el) return;
+  if (!kstate.respondedOk) { el.hidden = true; return; }
+  const mark = kstate.responded.get(i.number);
+  el.hidden = false;
+  el.innerHTML = `<button class="resp-hold ${mark ? 'on' : ''}" id="kdRespBtn"
+      title="Press and hold to ${mark ? 'remove this fire from' : 'add this fire to'} the crew response list (Weather tab, bottom)">
+      ${mark ? `✓ RESPONDED · ${fmtDT(new Date(mark))} · hold to undo` : '✓ responded'}</button>`;
+  const btn = document.getElementById('kdRespBtn');
+  attachHold(btn, async () => {
+    btn.textContent = 'saving…';
+    try {
+      const fires = await setResponded(i.number, !mark);
+      kstate.responded = new Map(fires.map(f => [f.number, f.marked_at]));
+    } catch (e) {
+      btn.textContent = `couldn't save (${e.message})`;
+      setTimeout(() => renderResp(i), 2500);
+      return;
+    }
+    if (document.getElementById('kdfDrawer').dataset.num === i.number) renderResp(i);
+  });
+}
 
 // Fill the HISTORY section without blocking the drawer. Skips if the user has moved on to a
 // different fire by the time the request returns.
