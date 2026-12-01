@@ -33,7 +33,7 @@ function parseBbox(s) {
   const b = String(s || '').split(',').map(Number);
   if (b.length !== 4 || b.some(v => !Number.isFinite(v))) return null;
   const [w, so, e, n] = b;
-  if (!(w < e && so < n && e - w <= 0.3 && n - so <= 0.3)) return null;
+  if (!(w < e && so < n && e - w <= 0.2 && n - so <= 0.2)) return null;
   if (so < 35.5 || n > 40 || w < -90.5 || e > -80.5) return null;
   return b;
 }
