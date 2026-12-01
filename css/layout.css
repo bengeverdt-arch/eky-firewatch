@@ -36,6 +36,14 @@ header{position:sticky;top:0;z-index:200;display:flex;align-items:center;
 .gpsbtn.warn{color:var(--amber);background:rgba(255,171,0,.1);border-color:var(--amber)}
 .gpsbtn.bad{color:#fff;background:rgba(255,32,32,.8);border-color:var(--red)}
 html.light .gpsbtn.warn{color:#8a5800;background:rgba(255,171,0,.16)}
+/* press-and-hold control (js/responded.js attachHold) — fires card + weather-page log. Faint until pressed.
+   touch-action:manipulation (not none): a swipe that starts on it still scrolls the page and cancels the hold. */
+.resp-hold{position:relative;overflow:hidden;font-family:var(--mono);font-size:10px;letter-spacing:1px;
+  color:var(--muted2);background:none;border:1px dashed var(--border2);border-radius:3px;padding:8px 10px;cursor:pointer;
+  user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;touch-action:manipulation}
+.resp-hold::after{content:'';position:absolute;left:0;top:0;bottom:0;width:0;background:rgba(0,229,160,.25)}
+.resp-hold.holding::after{width:100%;transition:width 1.5s linear}
+.resp-hold.on{color:var(--green);border-style:solid;border-color:rgba(0,229,160,.4)}
 /* "location is blocked" how-to (js/gpsbtn.js showGpsHelp) */
 .gpshelp{position:fixed;inset:0;z-index:5000;background:rgba(0,0,0,.55);display:flex;align-items:flex-start;justify-content:center;padding:70px 12px 12px}
 .gh-card{background:var(--s1);border:2px solid var(--red);border-radius:8px;max-width:420px;width:100%;padding:16px;box-shadow:0 10px 40px rgba(0,0,0,.6)}
