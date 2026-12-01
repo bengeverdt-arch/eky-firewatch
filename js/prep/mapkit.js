@@ -106,9 +106,12 @@ const getJSON = async (url, opt = {}, ms = 30000) => {
 };
 
 async function getOne(src, bb, offset) {
-  const valid = d => d && (src === 'osm' ? Array.isArray(d.elements) : Array.isArray(d.features));
+  // Overpass reports overload/timeouts as 200 + "remark" with partial data → treat as failed
+  const valid = d => d && (src === 'osm'
+    ? Array.isArray(d.elements) && !/error|timed out|out of memory/i.test(d.remark || '')
+    : Array.isArray(d.features));
   try {
-    const d = await getJSON(`${WORKER}/mapdata?src=${src}&bbox=${bb}&offset=${offset}`, {}, 45000);
+    const d = await getJSON(`${WORKER}/mapdata?src=${src}&bbox=${bb}&offset=${offset}`, {}, 55000);
     if (valid(d)) return d;
   } catch { /* fall through to direct */ }
   if (src === 'osm') {
