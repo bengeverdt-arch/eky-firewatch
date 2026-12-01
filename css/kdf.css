@@ -161,6 +161,18 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
   border:1px solid var(--border2); color:var(--amber); text-decoration:none; background:var(--s2); }
 .kd-link:hover { border-color:var(--amber); }
 .kd-resp { padding:2px 16px 14px; display:flex; justify-content:flex-end; }
+/* MAP FOR AVENZA (js/kdf/mapbtn.js) */
+.km-btn { display:block; width:100%; box-sizing:border-box; text-align:center; text-decoration:none; cursor:pointer;
+  font-family:var(--cond); font-weight:800; font-size:16px; letter-spacing:1.5px; padding:12px 10px; border-radius:4px;
+  color:#fff; background:var(--accent); border:2px solid var(--accent); }
+.km-open { background:#15803d; border-color:#15803d; }
+.km-row { display:flex; gap:8px; margin-top:8px; }
+.km-sec { flex:1; font-family:var(--mono); font-size:10.5px; letter-spacing:.8px; padding:10px 6px; border-radius:3px; cursor:pointer;
+  border:1px solid var(--border2); color:var(--text); background:var(--s2); }
+.km-bar { height:10px; border-radius:5px; background:var(--s2); border:1px solid var(--border2); overflow:hidden; }
+.km-bar div { height:100%; background:var(--accent); transition:width .3s; }
+.km-note { font-family:var(--mono); font-size:10px; color:var(--muted); line-height:1.5; margin-top:7px; }
+.km-bad { color:var(--accent); }
 .kd-disc { padding:4px 16px 14px; font-family:var(--mono); font-size:9.5px; color:var(--amber); opacity:.8; line-height:1.5; }
 
 /* ── EN ROUTE ── */
