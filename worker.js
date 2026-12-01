@@ -25,6 +25,7 @@
  */
 
 import { pollKDF, handleKdf, handleKdfIncident, handleKdfHealth, handleKdfResponded } from './kdf-worker.js';
+import { handleMapdata } from './mapdata-worker.js';
 
 // Routes that must never be served from / written to the edge cache (they change on user action)
 const NO_CACHE = new Set(['/kdf/responded']);
