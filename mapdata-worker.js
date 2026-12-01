@@ -51,15 +51,17 @@ export async function handleMapdata(url, CORS, err) {
       `way["highway"~"^(track|path|bridleway)$"](${s},${w},${n},${e});` +
       `way["highway"="service"]["service"!~"parking_aisle|driveway|drive-through"](${s},${w},${n},${e});` +
       `);out geom;`;
+    const until = Date.now() + OSM_BUDGET_MS;
     for (const u of OVERPASS) {
+      const left = until - Date.now();
+      if (left < 5000) break;
       try {
-        const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(28000),
+        const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(Math.min(25000, left)),
           headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA } });
-        if (!r.ok) continue;
-        const t = await r.text();
+        if (!r.ok) continue;   // overloaded mirrors answer 429/502/504 fast → next one
         // Overpass reports timeouts/overload as 200 + "remark" with partial data — don't cache that
-        if (!t.startsWith('{') || /"remark"\s*:\s*"[^"]*(error|timed out|out of memory)/i.test(t.slice(-2000))) continue;
-        return new Response(t, { headers });
+        const buf = await bodyCheck(r, /"remark"\s*:\s*"[^"]*(error|timed out|out of memory)/i);
+        if (buf) return new Response(buf, { headers });
       } catch { /* next mirror */ }
     }
     return err('Overpass unavailable', 'all mirrors failed', 502);
