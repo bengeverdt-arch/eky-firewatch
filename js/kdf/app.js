@@ -318,7 +318,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initMap({ select, background: closeDrawer });
   initList({ select, rerender: render });
   initDrawer({ close: closeDrawer });
-  initEnroute({ select, relocate, restore: restoreLocation });
+  initEnroute({ select, relocate, restore: restoreLocation, closeList: () => setListOpen(false) });
   drawMe();
   render();
 
