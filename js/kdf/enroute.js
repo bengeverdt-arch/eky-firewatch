@@ -26,7 +26,7 @@ let active = false, watchId = null, wakeLock = null, coneLayer = null, tickTimer
 let track = [];               // accurate recent fixes { lat, lon, t, acc }
 let heading = null;           // degrees, or null until known
 let headingSrc = '';          // 'track' | 'long' | 'gps' | 'sim'
-let winding = false;
+let winding = false, turnedAround = false;
 let lastMove = null;          // { lat, lon, t } last point we moved ≥ STOP_M from
 let gpsError = null, gpsFatal = false;
 let lastHtml = '';
