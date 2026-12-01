@@ -18,10 +18,12 @@ export const kstate = {
   selected: null,         // incident number shown in the drawer
   filters: loadFilters(), // statuses shown
   sort: store.get('kdfSort') || 'near',
+  showDropped: store.get('kdfDropped') === '1', // include fires that recently left KDF's list
   map: null,
 };
 
 export function saveFilters() {
   store.set('kdfFilters', JSON.stringify([...kstate.filters]));
   store.set('kdfSort', kstate.sort);
+  store.set('kdfDropped', kstate.showDropped ? '1' : '0');
 }
