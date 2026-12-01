@@ -253,7 +253,9 @@ function initLocation() {
 // ── Theme (shared with the weather page via localStorage 'fwTheme') ──
 function applyThemeButton() {
   const light = document.documentElement.classList.contains('light');
-  document.getElementById('themeBtn').textContent = light ? '🌙 NIGHT' : '☀ DAY';
+  const b = document.getElementById('themeBtn');
+  b.innerHTML = light ? '🌙<span class="tx"> NIGHT</span>' : '☀<span class="tx"> DAY</span>'; // text hidden on phones
+  b.title = light ? 'Switch to night mode' : 'Switch to day mode';
 }
 function toggleTheme() {
   const light = document.documentElement.classList.toggle('light');
