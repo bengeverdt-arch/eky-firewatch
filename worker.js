@@ -146,11 +146,14 @@ export default {
         case '/fems-clim':   response = await handleFemsClim(url);   break;
         case '/fm-stations': response = await handleFmStations(url); break;
         case '/fm-grid':     response = await handleFmGrid(url);     break;
-        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.2' }); break;
+        case '/kdf':          response = await handleKdf(url, env, json, err);         break;
+        case '/kdf/incident': response = await handleKdfIncident(url, env, json, err); break;
+        case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
+        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.3' }); break;
         default:
           response = json({
-            name: 'EKY Fire Watch API', version: '2.2',
-            endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/fires', '/firms', '/perimeters', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/health'],
+            name: 'EKY Fire Watch API', version: '2.3',
+            endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/fires', '/firms', '/perimeters', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/health'],
           });
       }
     } catch (e) {
