@@ -1,7 +1,7 @@
 // ── Entry point: init, clock, tabs, loadAll, auto-refresh ──
 import { state } from './state.js';
 import { DIAG, openDiag, closeDiag, copyLog, setSplash, dismissSplash } from './diag.js';
-import { fetchNWS } from './wx.js';
+import { fetchNWS, showLocation } from './wx.js';
 import { fetchFEMS, changeStation } from './fems.js';
 import { fetchForecast, refreshFrontNote } from './forecast.js';
 import { initLeafletMap, loadFireData, toggleMapLayer, swapBasemap, toggleImagery, enterPinMode, toggleRadarPlay, stepRadar } from './map.js';
