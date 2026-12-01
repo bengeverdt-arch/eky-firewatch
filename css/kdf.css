@@ -37,13 +37,21 @@ html.light #kdfMap .leaflet-control-attribution { background:rgba(255,255,255,.5
 
 /* ── sidebar ── */
 .kgrab { display:none; }
-.kside-head { padding:12px 14px 10px; border-bottom:1px solid var(--border); }
-.ktitle { display:flex; justify-content:space-between; align-items:baseline;
+.kside-head { padding:10px 12px 8px; border-bottom:1px solid var(--border); }
+/* row 1: FIRES 5 OF 5 ............ [Nearest ▾] */
+.ktitle { display:flex; justify-content:space-between; align-items:center; gap:8px;
   font-family:var(--cond); font-weight:700; font-size:15px; letter-spacing:2.5px; }
-.ktitle span:last-child { font-family:var(--mono); font-size:11px; color:var(--muted); letter-spacing:1px; font-weight:400; }
-.kchips { display:flex; flex-wrap:wrap; gap:5px; margin-top:10px; }
-.kchip { font-family:var(--mono); font-size:10px; letter-spacing:.8px; padding:5px 9px; border-radius:14px; cursor:pointer;
-  border:1px solid var(--border2); background:var(--s2); color:var(--muted); display:flex; align-items:center; gap:5px; }
+.kcount { font-family:var(--mono); font-size:10.5px; color:var(--muted); letter-spacing:1px; font-weight:400; margin-left:6px; }
+.ktitle select { background:var(--s2); color:var(--text); border:1px solid var(--border2); border-radius:3px;
+  font-family:var(--mono); font-size:10px; letter-spacing:.5px; padding:4px 6px; }
+/* row 2: status chips + DROPPED in one row (scrolls sideways if it doesn't fit) */
+.kchiprow { display:flex; gap:4px; margin-top:8px; overflow-x:auto; scrollbar-width:none; }
+.kchiprow::-webkit-scrollbar { display:none; }
+.kchips { display:flex; gap:4px; flex-shrink:0; }
+.kchip { font-family:var(--mono); font-size:9px; letter-spacing:.6px; padding:4px 7px; border-radius:12px; cursor:pointer; white-space:nowrap; flex-shrink:0;
+  border:1px solid var(--border2); background:var(--s2); color:var(--muted); display:flex; align-items:center; gap:4px; }
+.kchip-drop { border-style:dashed; }
+.kchip-drop:has(input:checked) { color:var(--text); border-style:solid; border-color:var(--st-out); background:var(--s3); }
 .kchip i { width:8px; height:8px; border-radius:50%; background:var(--c); opacity:.5; }
 .kchip.on { color:var(--text); border-color:var(--c); background:color-mix(in srgb, var(--c) 12%, var(--s2)); }
 .kchip.on i { opacity:1; }
