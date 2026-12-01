@@ -77,8 +77,8 @@ function releaseWakeLock() {
 function toggle() {
   active = !active;
   const btn = document.getElementById('routeBtn');
-  btn.classList.toggle('act', active);
-  btn.textContent = active ? '🧭 EN ROUTE · ON' : '🧭 EN ROUTE';
+  btn.classList.toggle('act', active); // outlined = on (text stays short for the phone header)
+  btn.setAttribute('aria-pressed', String(active));
   document.getElementById('route').classList.toggle('open', active);
   document.body.classList.toggle('kdf-route-open', active);
   if (active) start(); else stop();
