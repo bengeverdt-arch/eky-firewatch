@@ -78,9 +78,10 @@ export function openDrawer(i) {
   d.classList.add('open');
   document.body.classList.add('kdf-drawer-open');
   // Only jump to the top when a different fire is opened — not on the 2-minute refresh
+  if (prevHistory) document.getElementById('kdHistory').innerHTML = prevHistory;
   if (d.dataset.num !== i.number) d.scrollTop = 0;
   d.dataset.num = i.number;
-  fillHistory(i);
+  fillHistory(i, sameFire);
 }
 
 export function closeDrawerEl() {
