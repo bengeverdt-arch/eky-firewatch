@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: [main]
 
+# The auto-save hook pushes once per edit, often several within seconds. Run deploys one at a time
+# (newest waits, older pending ones are dropped) so an older run can't finish last and win.
+concurrency:
+  group: pages-deploy-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
