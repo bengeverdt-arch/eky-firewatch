@@ -89,21 +89,17 @@ export function initList({ select, rerender }) {
   document.getElementById('kdfList').addEventListener('click', e => {
     const c = e.target.closest('[data-num]'); if (c) select(c.dataset.num, true);
   });
-  // Phone: tapping anywhere on the collapsed sheet opens it (capture phase, so a half-visible
-  // chip can't toggle a filter by accident). When open, tapping the header background closes it.
+  // Phone: the list is a full-screen panel opened/closed by the header "☰ LIST" button
+  // (replaced a swipe-up sheet — swipes fought the page scroll and triggered pull-to-refresh)
   const side = document.getElementById('kdfSide');
-  const phone = () => window.matchMedia('(max-width: 760px)').matches;
-  side.addEventListener('click', e => {
-    if (!phone() || !e.target.closest('.kgrab, .kside-head')) return;
-    if (!side.classList.contains('up')) { e.stopPropagation(); e.preventDefault(); side.classList.add('up'); return; }
-    if (!e.target.closest('button, select, label')) side.classList.remove('up');
-  }, true);
-  // Swipe on the grab handle / header: up opens, down closes
-  let y0 = null;
-  side.addEventListener('touchstart', e => { if (phone() && e.target.closest('.kgrab, .kside-head')) y0 = e.touches[0].clientY; }, { passive: true });
-  side.addEventListener('touchend', e => {
-    if (y0 == null) return;
-    const dy = e.changedTouches[0].clientY - y0; y0 = null;
-    if (dy < -30) side.classList.add('up'); else if (dy > 30) side.classList.remove('up');
-  }, { passive: true });
+  const btn = document.getElementById('listBtn');
+  btn.addEventListener('click', () => setListOpen(!side.classList.contains('up')));
+}
+
+export function setListOpen(open) {
+  const side = document.getElementById('kdfSide');
+  side.classList.toggle('up', open);
+  document.body.classList.toggle('kdf-list-open', open);
+  document.getElementById('listBtn')?.setAttribute('aria-expanded', String(open));
+  if (open) document.getElementById('kdfList').scrollTop = 0;
 }
