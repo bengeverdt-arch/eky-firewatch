@@ -5,7 +5,6 @@ import { DIAG, setSplash } from './diag.js';
 import { recalc, c_T, c_RH, c_W, d2c, setV } from './calc.js';
 
 export async function fetchNWS() {
-  setSplash('FETCHING NWS WEATHER DATA...', 15);
   DIAG.info('NWS', `Calling Worker /nws endpoint`);
 
   const data = await workerFetch(`/nws?lat=${state.LAT}&lon=${state.LON}`, 'NWS');
