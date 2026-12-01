@@ -2,6 +2,7 @@
 import { state, RAWS_STATIONS } from './state.js';
 import { workerFetch } from './api.js';
 import { DIAG } from './diag.js';
+import { BASEMAPS } from './basemaps.js';
 
 let rawsGroup    = null;
 let firmsGroup   = null;
