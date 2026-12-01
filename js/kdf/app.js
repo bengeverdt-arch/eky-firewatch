@@ -12,6 +12,7 @@ const REFRESH_MS = 2 * 60 * 1000; // worker caches /kdf 60 s; the poller updates
 export const API_V = 1;
 // Health thresholds (minutes since the last successful poll). Poller runs every 5 min.
 const FRESH_MIN = 12, DELAYED_MIN = 30;
+const KNOWN_STATUSES = ['Reported', 'Active', 'Contained', 'Controlled', 'Out', 'Closed'];
 
 // ── Normalize one /kdf feature into what the UI uses ──
 function normalize(f) {
