@@ -1,5 +1,5 @@
 /**
- * EKY Fire Watch - Cloudflare Worker Backend  v2.2
+ * EKY Fire Watch - Cloudflare Worker Backend  v2.3
  * =================================================
  * DEPLOY: Paste into Cloudflare Workers dashboard and Save & Deploy.
  *
