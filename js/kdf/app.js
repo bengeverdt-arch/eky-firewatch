@@ -192,6 +192,9 @@ window.addEventListener('DOMContentLoaded', async () => {
   document.getElementById('bPerim').addEventListener('click', e => togglePerim(e.currentTarget));
   document.getElementById('bImg').addEventListener('click', e => toggleImagery(e.currentTarget));
   document.getElementById('bFit').addEventListener('click', () => fitAll(sortedVisible()));
+  const dropped = document.getElementById('kdfDropped');
+  dropped.checked = kstate.showDropped;
+  dropped.addEventListener('change', () => { kstate.showDropped = dropped.checked; saveFilters(); load(); });
 
   initLocation();
   initMap({ select, background: closeDrawer });
