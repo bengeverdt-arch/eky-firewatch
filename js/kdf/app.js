@@ -358,7 +358,7 @@ window.addEventListener('DOMContentLoaded', async () => {
     saveFilters(); render(); load();
   });
 
-  initOffline();                       // opt-in offline helper (?offline=on) — never blocks the page
+  // (offline helper switch = js/offline.js, loaded as its own script in kdf.html)
   document.getElementById('kdfMaps').addEventListener('click', e => {
     const b = e.target.closest('[data-n]'); if (b) select(b.dataset.n, true);
   });
