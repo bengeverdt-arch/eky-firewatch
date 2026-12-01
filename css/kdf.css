@@ -80,6 +80,9 @@ html.light #kdfLegend { background:rgba(255,255,255,.94); }
 #kdfLegend .lr { display:flex; align-items:center; gap:7px; margin-top:3px; color:var(--text); }
 #kdfLegend .lc { width:14px; height:14px; border-radius:50%; border:2px solid var(--c); background:color-mix(in srgb, var(--c) 25%, transparent); }
 #kdfLegend .lc.dash { border-style:dashed; }
+#kdfLegend .lc.dot { border-style:dotted; background:transparent; }
+#kdfLegend .lr-dropped { display:none; }
+body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 #kdfLegend .ln { margin-top:6px; padding-top:6px; border-top:1px solid var(--border); color:var(--amber); font-size:9px; max-width:170px; line-height:1.4; }
 
 .kdf-lbl { background:rgba(11,14,21,.82) !important; border:1px solid #2e384e !important; color:#e8edf8 !important;
