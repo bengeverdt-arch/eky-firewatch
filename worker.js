@@ -115,6 +115,7 @@ const CACHE_TTL = {
   '/kdf':           60,  // 1 min - poller refreshes D1 every 5 min
   '/kdf/incident':  60,
   '/kdf/health':    30,
+  '/mapdata':    86400, // 24 hr - roads/streams/tracks barely change; one copy per fire box
 };
 
 // ─────────────────────────────────────────────
