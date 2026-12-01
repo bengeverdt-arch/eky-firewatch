@@ -143,9 +143,9 @@ export function parseFeed(data) {
 // ─────────────────────────────────────────────
 // Fetch with timeout + retries
 // ─────────────────────────────────────────────
-async function fetchFeedOnce() {
+async function fetchFeedOnce(timeoutMs) {
   const ctl = new AbortController();
-  const timer = setTimeout(() => ctl.abort(), FETCH_TIMEOUT_MS);
+  const timer = setTimeout(() => ctl.abort(), timeoutMs);
   try {
     const res = await fetch(KDF_FEED, {
       headers: { 'User-Agent': KDF_UA, 'Accept': 'application/json' },
