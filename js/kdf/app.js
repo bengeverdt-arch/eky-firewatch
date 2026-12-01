@@ -42,6 +42,7 @@ function restoreList() {
     kstate.incidents = s.d.features.map(normalize).filter(Boolean);
     kstate.meta = s.d.meta || null;
     kstate.lastLoadOk = new Date(s.t);   // the health strip ages everything from this
+    kstate.fromSaved = true;             // until the first fresh load succeeds
   } catch { /* ignore */ }
 }
 
