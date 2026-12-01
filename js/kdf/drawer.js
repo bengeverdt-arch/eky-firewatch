@@ -60,7 +60,7 @@ export function openDrawer(i) {
       ${i.inFeed ? '' : `<span>Left KDF list</span><span>${fmtDT(i.droppedAt)}</span>`}
       <span>Agency</span><span>${esc((i.unit || '—').replace(/^KYKYS - /, ''))}</span>
     </div></div>
-    <div class="kd-sec" id="kdHistory" hidden></div>
+    <div class="kd-sec" id="kdHistory"><h4><span>HISTORY</span></h4><div class="kd-note">Loading…</div></div>
     <div class="kd-foot">
       <a class="kd-link" href="https://kdf.firesponse.com/public/" target="_blank" rel="noopener">KDF OFFICIAL MAP ↗</a>
       <a class="kd-link" href="https://www.google.com/maps/dir/?api=1&destination=${i.lat},${i.lon}" target="_blank" rel="noopener"
