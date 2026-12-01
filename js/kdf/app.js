@@ -134,8 +134,8 @@ let loading = false, loadAgain = false;
 async function load() {
   if (loading) { loadAgain = true; return; } // e.g. toggled "show dropped" mid-load → reload after
   loading = true;
+  const respP = loadResponded(); // in parallel with /kdf; awaited before the drawer re-renders
   try {
-    loadResponded(); // in parallel; the drawer re-renders below
     const d = await fetchJSON(kstate.showDropped ? `/kdf?v=${API_V}&dropped=1&days=${DROPPED_DAYS}` : `/kdf?v=${API_V}`);
     if (!Array.isArray(d.features)) throw new Error('bad response');
     kstate.incidents = d.features.map(normalize).filter(Boolean);
