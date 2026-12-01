@@ -119,10 +119,11 @@ export function parseFeed(data) {
 
   const byNum = new Map();
   const skipped = [];
+  const skippedNumbers = new Set();
   let duplicates = 0;
   for (const f of data.features) {
     const r = normalizeFeature(f);
-    if (r.error) { skipped.push(r.error); continue; }
+    if (r.error) { skipped.push(r.error); if (r.number) skippedNumbers.add(r.number); continue; }
     const prev = byNum.get(r.rec.number);
     if (prev) {
       duplicates++;
