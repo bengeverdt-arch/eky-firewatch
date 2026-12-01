@@ -33,12 +33,13 @@ async function fetchClim(station) {
   rerenderForecast();
 }
 
-export async function fetchFEMS() {
-  setSplash('FETCHING FEMS RAWS FUEL MOISTURE...', 45);
+// wxReady: optional promise for the NWS load running in parallel — the fallback estimate
+// (useFMEstimate) needs current weather, so it waits for it.
+export async function fetchFEMS(wxReady) {
   DIAG.info('FEMS', `Calling Worker /fems endpoint (station ${state.FEMS_STATION})`);
 
   const data = await workerFetch(`/fems?station=${state.FEMS_STATION}`, 'FEMS');
-  if (!data) { setFemsForecast(null); useFMEstimate(); return; }
+  if (!data) { setFemsForecast(null); await wxReady?.catch(() => {}); useFMEstimate(); return; }
 
   setFemsForecast(data.forecast, data.stationName);
   if (data.forecast?.length) DIAG.ok('FEMS', `${data.forecast.length} days of FEMS predicted NFDRS`);
