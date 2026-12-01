@@ -46,7 +46,10 @@ function render(msg) {
   body.querySelectorAll('.rl-remove').forEach(b => attachHold(b, async () => {
     b.textContent = 'removing…';
     try { fires = await setResponded(b.dataset.num, false); render(); }
-    catch (e) { render(`Couldn't remove (${e.message}).`); }
+    catch (e) {                          // keep the list; show the problem on that row only
+      b.textContent = `couldn't remove (${e.message})`;
+      setTimeout(() => { if (b.isConnected) b.textContent = 'hold to remove'; }, 3000);
+    }
   }));
 }
 
