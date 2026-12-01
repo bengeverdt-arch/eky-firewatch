@@ -72,14 +72,11 @@ export async function handleMapdata(url, CORS, err) {
   const q = `${a[0]}/query?where=1%3D1&geometry=${bb.join(',')}&geometryType=esriGeometryEnvelope&inSR=4326` +
     `&spatialRel=esriSpatialRelIntersects&outFields=${a[1]}&returnGeometry=true&outSR=4326&geometryPrecision=5` +
     `&resultOffset=${offset}&f=geojson`;
-  for (let i = 0; i < 2; i++) {
-    try {
-      const r = await fetch(q, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(30000) });
-      if (!r.ok) continue;
-      const t = await r.text();
-      if (!t.startsWith('{') || t.startsWith('{"error"')) continue;   // ArcGIS errors come back as 200
-      return new Response(t, { headers });
-    } catch { /* retry once */ }
-  }
+  // One attempt (NHD alone can take ~26 s for a 9 mi box); ArcGIS errors come back as 200 + {"error"…}
+  try {
+    const r = await fetch(q, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(ARC_TIMEOUT_MS) });
+    const buf = r.ok ? await bodyCheck(r) : null;
+    if (buf) return new Response(buf, { headers });
+  } catch { /* fall through */ }
   return err('Map data source unavailable', src, 502);
 }
