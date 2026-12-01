@@ -31,7 +31,11 @@ export function initDrawer({ close }) {
 export function isOpen() { return document.getElementById('kdfDrawer').classList.contains('open'); }
 
 export function openDrawer(i) {
-  const c = statusColor(i.status);
+  const c = i.inFeed ? statusColor(i.status) : statusColor('Out'); // left KDF's list → grey, not a live status color
+  const d0 = document.getElementById('kdfDrawer');
+  const sameFire = d0.classList.contains('open') && d0.dataset.num === i.number;
+  // Refreshing the fire already shown: keep its timeline in place so the drawer doesn't shrink/jump
+  const prevHistory = sameFire ? document.getElementById('kdHistory')?.innerHTML : null;
   const radiusMi = i.radius ? Math.max(1, Math.round(i.radius / 1609)) : 3;
   const from = kstate.me.source === 'gps' ? 'you' : esc(kstate.me.label);
   const d = document.getElementById('kdfDrawer');
