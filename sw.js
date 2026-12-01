@@ -54,8 +54,7 @@ const storable = r => r.ok && r.type !== 'opaqueredirect' && !r.redirected;
 // (Fallback: a page served from storage in the last 20 s, for browsers without resultingClientId.)
 const fromStore = new Map();
 let lastStoredNav = 0;
-const servedFromStore = e => fromStore.has(e.clientId) || (!e.clientId && Date.now() - lastStoredNav < 20000)
-  || (e.clientId && !fromStore.size && Date.now() - lastStoredNav < 20000 && !e.resultingClientId);
+const servedFromStore = e => fromStore.has(e.clientId) || (!fromStore.size && Date.now() - lastStoredNav < 20000);
 
 function savedCopy(r) {
   const h = new Headers(r.headers); h.set('x-fw-saved', '1');
