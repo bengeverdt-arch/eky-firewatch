@@ -32,8 +32,11 @@ export function tileGrid(lat, lon, boxMi = BOX_MI, z = MAP_Z) {
   };
 }
 
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
 async function fetchTile(url, signal) {
   for (let i = 0; i < 3; i++) {
+    if (i) await sleep(400 * i);                                     // backoff: iOS fails fetches instantly while backgrounded
     try {
       const r = await fetch(url, { mode: 'cors', signal });
       if (r.ok) {
