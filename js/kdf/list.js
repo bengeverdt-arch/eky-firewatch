@@ -47,6 +47,8 @@ export function renderList(list) {
   const total = kstate.incidents.length;
   renderFrom();
   document.getElementById('kdfCount').textContent = total ? `${list.length} OF ${total}` : '—';
+  const lc = document.getElementById('listCount');
+  if (lc) lc.textContent = total ? String(list.length) : 'LIST';
   const el = document.getElementById('kdfList');
   if (!kstate.meta && !kstate.lastLoadOk) {
     el.innerHTML = `<div class="kempty">Loading KDF incidents…</div>`;
