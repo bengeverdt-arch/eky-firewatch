@@ -78,7 +78,6 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 
   DIAG.info('INIT','Dashboard loaded, initializing Leaflet map');
-  setSplash('INITIALIZING...', 5);
   initGlossary();
   initLeafletMap();
   loadAll();
