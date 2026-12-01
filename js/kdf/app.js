@@ -168,14 +168,22 @@ function setHash(num) {
 const hashNumber = () => (location.hash.match(/^#n=([\w-]{1,40})$/) || [])[1] || null;
 
 // ── Location: saved pin from the weather page → GPS → London ──
-function initLocation() {
+function savedPin() {
   try {
-    const saved = JSON.parse(store.get('fwManualLoc') || 'null');
-    if (saved && typeof saved.lat === 'number' && typeof saved.lon === 'number') {
-      kstate.me = { lat: saved.lat, lon: saved.lon, label: 'your set location', source: 'manual' };
-      return;
-    }
+    const s = JSON.parse(store.get('fwManualLoc') || 'null');
+    if (s && typeof s.lat === 'number' && typeof s.lon === 'number')
+      return { lat: s.lat, lon: s.lon, label: 'your set location', source: 'manual' };
   } catch { /* ignore */ }
+  return null;
+}
+// After EN ROUTE turns off: a saved pin takes over again (live GPS stays otherwise)
+function restoreLocation() {
+  const pin = savedPin();
+  if (pin) { kstate.me = pin; drawMe(); render(); }
+}
+function initLocation() {
+  const pin = savedPin();
+  if (pin) { kstate.me = pin; return; }
   kstate.me = { ...DEFAULT_LOC };
   navigator.geolocation?.getCurrentPosition(p => {
     kstate.me = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'you', source: 'gps' };
