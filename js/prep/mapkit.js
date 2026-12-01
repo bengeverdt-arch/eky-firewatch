@@ -231,7 +231,8 @@ function makePdf(g, tiles, overlays, fire) {
   });
 
   // Title + legend (top-left), always on
-  const built = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const built = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    .replace(/[  ]/g, ' ');                              // narrow no-break space before AM/PM → "?" in WinAnsi
   const head = [
     [`${ascii(fire.name).toUpperCase()}  #${ascii(fire.number)}`, 30, true],
     [`${ascii(fire.county || '')} County, KY  -  map built ${built}`, 16],
