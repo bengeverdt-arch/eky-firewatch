@@ -99,8 +99,10 @@ $('bBuild').onclick = () => {
       const { latitude: lat, longitude: lon } = p.coords;
       const t0 = performance.now();
       const m = await buildMap({ lat, lon, halfMi: 1.5, z: 16, onProgress: (d, n) => { st.textContent = `Map pieces ${d}/${n}…`; } });
+      st.textContent = 'Getting roads, trails, streams…';
+      const ov = await fetchOverlays(m.bounds);
       st.textContent = 'Writing PDF…';
-      const pdf = await makeGeoPdf(m);
+      const pdf = await makeGeoPdf(m, ov);
       files.sBuilt = new File([pdf], 'Built-here-test.pdf', { type: 'application/pdf' });
       $('sBuilt').disabled = false;
       st.className = 'st ok';
