@@ -89,7 +89,10 @@ footer{position:relative;z-index:1;margin:0 24px 20px;display:flex;flex-directio
 
 /* ── RESPONSIVE ── */
 @media(max-width:880px){
-  main{grid-template-columns:1fr;padding:12px}
+  /* minmax(0,1fr) + min-width:0: grid items otherwise grow to their widest child (map, tables)
+     and the whole page scrolls sideways on phones */
+  main{grid-template-columns:minmax(0,1fr);padding:12px}
+  main > *{min-width:0}
   .wxp,.dangp,.fcastp{grid-column:1;grid-row:auto}
   .kymap-section{grid-column:1}
   .fcastgrid{grid-template-columns:repeat(2,1fr)}
