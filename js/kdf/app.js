@@ -230,7 +230,11 @@ function fallBack() {
   drawMe(); render();
 }
 
-function toggleGps() {
+async function toggleGps() {
+  if (gpsState === 'blocked' || gpsState === 'nofix') {
+    primeGpsPrompt();                       // inside the tap → lets the browser show its prompt
+    if (await gpsDenied()) { showGpsHelp(() => { stopGps(); startGps(); }); return; }
+  }
   if (gpsState === 'on' || gpsState === 'locating') {
     setGpsPref(false); stopGps();
     setGpsState(savedPin() ? 'pin' : 'off');
