@@ -85,7 +85,7 @@ function renderHealth() {
   const lostConn = kstate.lastLoadError ? `Connection lost — showing data from ${fmtTime(kstate.lastLoadOk)}. ` : '';
   const lastOk = toDate(m.last_ok?.ran_at);
   const okMin = minutesSince(lastOk);
-  const pollErr = m.last_poll && !m.last_poll.ok ? ` (${esc(m.last_poll.error)})` : '';
+  const pollErr = m.last_poll && !m.last_poll.ok && m.last_poll.error ? ` (${esc(m.last_poll.error)})` : '';
 
   // 2. Worker data, judged by how old KDF's latest read is
   if (m.source === 'db' && !m.stale && okMin <= FRESH_MIN) {
