@@ -73,7 +73,7 @@ const TIGER = 'https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Tra
 const NHD = 'https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer';
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 
-const getJSON = async (url, opt) => { const r = await fetch(url, opt); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
+const getJSON = async (url, opt = {}) => { const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(20000) }); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); };
 const linesOf = gj => (gj.features || []).flatMap(f => {
   const g = f.geometry; if (!g) return [];
   return g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
