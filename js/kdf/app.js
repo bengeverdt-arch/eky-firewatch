@@ -176,19 +176,63 @@ function savedPin() {
   } catch { /* ignore */ }
   return null;
 }
-// After EN ROUTE turns off: a saved pin takes over again (live GPS stays otherwise)
-function restoreLocation() {
-  const pin = savedPin();
-  if (pin) { kstate.me = pin; drawMe(); render(); }
+// ── GPS toggle (shared rule with the Weather page, see js/gpsbtn.js) ──
+let gpsWatch = null, gpsState = 'off', gpsAcc = null;
+const gpsBtnEl = () => document.getElementById('gpsBtn');
+function setGpsState(s) { gpsState = s; kstate.gpsState = s; renderGpsBtn(gpsBtnEl(), s, gpsAcc); }
+
+function startGps() {
+  if (!navigator.geolocation) { setGpsState('nofix'); return; }
+  if (gpsWatch != null) return;
+  // Start from a recent fix (either page saves it) so distances are right immediately
+  try {
+    const f = JSON.parse(store.get('fwLastGps') || 'null');
+    if (f && Date.now() - f.t < 30 * 60000) { gpsAcc = f.acc; relocate(f.lat, f.lon); setGpsState('on'); }
+  } catch { /* ignore */ }
+  if (gpsState !== 'on') setGpsState('locating');
+  gpsWatch = navigator.geolocation.watchPosition(p => {
+    gpsAcc = p.coords.accuracy;
+    store.set('fwLastGps', JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude, acc: gpsAcc, t: Date.now() }));
+    relocate(p.coords.latitude, p.coords.longitude);
+    setGpsState('on');
+  }, err => {
+    if (err.code === 1) { stopGps(); setGpsState('blocked'); fallBack(); }
+    else if (gpsState !== 'on') setGpsState('nofix'); // keep a good earlier fix if we had one
+  }, { enableHighAccuracy: false, maximumAge: 60000, timeout: 20000 });
 }
+function stopGps() {
+  if (gpsWatch != null) navigator.geolocation.clearWatch(gpsWatch);
+  gpsWatch = null;
+}
+// Not using GPS → saved pin, else London
+function fallBack() {
+  kstate.me = savedPin() || { ...DEFAULT_LOC };
+  drawMe(); render();
+}
+
+function toggleGps() {
+  if (gpsState === 'on' || gpsState === 'locating') {
+    setGpsPref(false); stopGps();
+    setGpsState(savedPin() ? 'pin' : 'off');
+    fallBack();
+  } else {
+    setGpsPref(true);
+    store.set('fwManualLoc', ''); try { localStorage.removeItem('fwManualLoc'); } catch { /* ignore */ }
+    stopGps(); startGps();
+  }
+}
+
+// After EN ROUTE turns off: go back to whatever the GPS toggle says
+function restoreLocation() {
+  if (gpsWatch != null && gpsState === 'on') return; // GPS on — keep live position
+  fallBack();
+}
+
 function initLocation() {
   const pin = savedPin();
-  if (pin) { kstate.me = pin; return; }
+  if (pin) { kstate.me = pin; setGpsState('pin'); return; }
   kstate.me = { ...DEFAULT_LOC };
-  navigator.geolocation?.getCurrentPosition(p => {
-    kstate.me = { lat: p.coords.latitude, lon: p.coords.longitude, label: 'you', source: 'gps' };
-    drawMe(); render();
-  }, () => { /* stay on default */ }, { timeout: 10000, maximumAge: 120000 });
+  if (gpsPrefOn()) startGps(); else setGpsState('off');
 }
 
 // ── Theme (shared with the weather page via localStorage 'fwTheme') ──
