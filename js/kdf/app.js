@@ -182,7 +182,9 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   tick(); setInterval(tick, 30000);
   await load();
-  fitAll(sortedVisible());
+  const linked = hashNumber();
+  if (linked && kstate.incidents.some(i => i.number === linked)) select(linked, true);
+  else fitAll(sortedVisible());
   setInterval(load, REFRESH_MS);
   // Coming back to the tab after a while → refresh right away
   document.addEventListener('visibilitychange', () => {
