@@ -63,7 +63,9 @@ export function renderList(list) {
     <button class="kcard ${kstate.selected === i.number ? 'sel' : ''} ${i.inFeed ? '' : 'gone'}" data-num="${esc(i.number)}" style="--c:${i.inFeed ? statusColor(i.status) : 'var(--st-out)'}">
       <span class="kc-name"><span>${esc(i.name.toUpperCase())}</span>
         <span class="kc-dist" title="Straight-line distance to the center of KDF's approximate area,${esc(meLabel)}">~${Math.round(i.dist)} mi ${cardinal(i.brg)}</span></span>
-      <span class="kc-line"><span class="kpill" style="--c:${statusColor(i.status)}">${esc(i.status.toUpperCase())}</span>
+      <span class="kc-line">${i.inFeed
+        ? `<span class="kpill" style="--c:${statusColor(i.status)}">${esc(i.status.toUpperCase())}</span>`
+        : `<span class="kpill kpill-gone">LAST: ${esc(i.status.toUpperCase())}</span>`}
         ${fmtAcres(i.size)} ac · ${i.contained != null ? `${Math.round(i.contained)}% contained` : 'containment —'}</span>
       <span class="kc-line">${esc(i.county || '—')} Co · ${esc(i.branch || '—')} branch · found ${ago(i.discovered)}</span>
       ${i.inFeed ? '' : `<span class="kc-line kc-gone">Left KDF's public list ${fmtDT(i.droppedAt)} — last status shown</span>`}
