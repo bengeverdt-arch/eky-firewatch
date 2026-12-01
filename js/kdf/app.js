@@ -131,6 +131,8 @@ async function load() {
 function select(num, fly) {
   const i = kstate.incidents.find(x => x.number === num);
   if (!i) return;
+  // Make sure the chosen fire is actually visible (e.g. opened from a link while its status is filtered off)
+  if (!kstate.filters.has(i.status) && ['Reported', 'Active', 'Contained', 'Controlled'].includes(i.status)) kstate.filters.add(i.status);
   kstate.selected = num;
   render();
   if (fly) flyTo(i);
