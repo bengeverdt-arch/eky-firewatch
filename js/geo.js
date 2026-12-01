@@ -41,7 +41,7 @@ async function getUserElevation(lat, lon) {
     // station elevations here are feet. 6 s cap (USGS often takes 2–8 s) so it can't hold up the page for long.
     const res = await fetch(
       `https://epqs.nationalmap.gov/v1/json?x=${lon}&y=${lat}&wkid=4326&units=Feet&includeDate=false`,
-      { signal: AbortSignal.timeout ? AbortSignal.timeout(3000) : undefined }
+      { signal: AbortSignal.timeout ? AbortSignal.timeout(6000) : undefined }
     );
     if (!res.ok) return null;
     const d = await res.json();
