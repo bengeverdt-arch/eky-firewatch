@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Offline map test (step 0)</title>
+<style>
+  body { margin:0; font:16px/1.4 -apple-system, system-ui, sans-serif; background:#0b0e15; color:#e6e9f2; }
+  main { max-width:520px; margin:0 auto; padding:16px; }
+  h1 { font-size:20px; margin:4px 0 2px; }
+  .sub { color:#8c97b5; font-size:14px; margin:0 0 14px; }
+  .btn { display:block; width:100%; box-sizing:border-box; text-align:center; padding:16px; margin:10px 0;
+         border-radius:12px; border:0; font:600 17px -apple-system, system-ui, sans-serif; text-decoration:none; }
+  .save { background:#2563eb; color:#fff; }
+  .open { background:#16a34a; color:#fff; }
+  .share { background:#1d2335; color:#e6e9f2; border:1px solid #3a4360; }
+  .reset { background:transparent; color:#f87171; border:1px solid #7f1d1d; font-size:14px; padding:10px; }
+  .btn[aria-disabled="true"] { opacity:.35; pointer-events:none; }
+  #status { background:#111620; border:1px solid #1d2335; border-radius:12px; padding:10px 12px; font-size:14px; }
+  #status div { display:flex; justify-content:space-between; gap:12px; padding:3px 0; }
+  #status span:first-child { color:#8c97b5; }
+  .ok { color:#4ade80; } .bad { color:#f87171; } .warn { color:#fbbf24; }
+  ol { padding-left:22px; font-size:15px; } ol li { margin:6px 0; }
+  #log { color:#8c97b5; font-size:13px; min-height:1.4em; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Offline map test — step 0</h1>
+  <p class="sub">Throwaway test page. Checks that a map saved on the phone opens with no signal and still goes into Avenza.</p>
+
+  <div id="status">
+    <div><span>Offline helper</span><span id="sSw">checking…</span></div>
+    <div><span>Signal (phone says)</span><span id="sNet">…</span></div>
+    <div><span>Map saved on phone</span><span id="sMap">…</span></div>
+    <div><span>Safari storage</span><span id="sStore">…</span></div>
+  </div>
+
+  <button class="btn save" id="bSave">1 · SAVE MAP ON PHONE</button>
+  <a class="btn open" id="bOpen" href="maps/EKY-test-map.pdf" aria-disabled="true">2 · OPEN MAP (→ Share → Avenza)</a>
+  <button class="btn share" id="bShare" aria-disabled="true">Share file (AirDrop test)</button>
+  <div id="log"></div>
+
+  <h2 style="font-size:17px;margin:18px 0 4px">Test steps</h2>
+  <ol>
+    <li>With signal: tap <b>SAVE MAP</b>. Wait for "Map saved" to go green.</li>
+    <li>Turn on <b>Airplane mode</b> (and Wi-Fi off).</li>
+    <li>Swipe Safari closed. Wait a few seconds. Reopen Safari to this page (or pull to reload).</li>
+    <li>Page loads? Tap <b>OPEN MAP</b> → Safari shows the PDF → <b>Share</b> → <b>Avenza</b>. Does it import with location?</li>
+    <li>Back here: tap <b>Share file</b> → AirDrop to another phone (or just see if AirDrop shows up offline).</li>
+    <li>Also try: in the PDF viewer, Share → AirDrop. Does the other phone get a PDF file, or just a link?</li>
+  </ol>
+  <button class="btn reset" id="bReset">Remove this test from phone</button>
+</main>
+
+<script>
+const MAP_URL = new URL('maps/EKY-test-map.pdf', location.href).pathname;
+const SRC = '/test/avenza/lex-roads.pdf';
+const $ = id => document.getElementById(id);
+const log = t => { $('log').textContent = t; };
+const set = (id, txt, cls) => { const el = $(id); el.textContent = txt; el.className = cls || ''; };
+const mb = n => (n / 1048576).toFixed(1) + ' MB';
+
+async function refresh() {
+  set('sNet', navigator.onLine ? 'online' : 'OFFLINE', navigator.onLine ? '' : 'warn');
+  if (!('serviceWorker' in navigator)) { set('sSw', 'not supported', 'bad'); return; }
+  const reg = await navigator.serviceWorker.getRegistration('./');
+  if (navigator.serviceWorker.controller) set('sSw', 'running ✓', 'ok');
+  else if (reg) set('sSw', 'installed (reload once)', 'warn');
+  else set('sSw', 'not installed', 'bad');
+
+  const hit = await (await caches.open('swtest-maps')).match(MAP_URL);
+  if (hit) {
+    const size = (await hit.clone().blob()).size;
+    const when = new Date(hit.headers.get('X-Saved') || 0);
+    set('sMap', `✓ ${mb(size)} · ${when.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'})}`, 'ok');
+    $('bOpen').setAttribute('aria-disabled', 'false');
+    $('bShare').setAttribute('aria-disabled', 'false');
+  } else {
+    set('sMap', 'not yet', 'bad');
+    $('bOpen').setAttribute('aria-disabled', 'true');
+    $('bShare').setAttribute('aria-disabled', 'true');
+  }
+
+  if (navigator.storage && navigator.storage.estimate) {
+    const persisted = navigator.storage.persisted ? await navigator.storage.persisted() : false;
+    const est = await navigator.storage.estimate();
+    set('sStore', `${mb(est.usage || 0)} used${persisted ? ' · kept' : ''}`);
+  } else set('sStore', 'n/a');
+}
+
+$('bSave').onclick = async () => {
+  try {
+    log('Downloading map…');
+    const r = await fetch(SRC, { cache: 'reload' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const blob = await r.blob();
+    await (await caches.open('swtest-maps')).put(MAP_URL, new Response(blob, {
+      headers: { 'Content-Type': 'application/pdf', 'Content-Length': String(blob.size), 'X-Saved': new Date().toISOString() }
+    }));
+    if (navigator.storage && navigator.storage.persist) await navigator.storage.persist();
+    log('Saved. Now do step 2 (Airplane mode).');
+  } catch (e) { log('Save failed: ' + e.message); }
+  refresh();
+};
+
+$('bShare').onclick = async () => {
+  try {
+    const hit = await (await caches.open('swtest-maps')).match(MAP_URL);
+    if (!hit) return log('No saved map.');
+    const file = new File([await hit.blob()], 'EKY-test-map.pdf', { type: 'application/pdf' });
+    if (!navigator.canShare || !navigator.canShare({ files: [file] })) return log('This browser can\'t share files.');
+    await navigator.share({ files: [file] });
+    log('Share sheet closed.');
+  } catch (e) { log(e.name === 'AbortError' ? 'Share cancelled.' : 'Share failed: ' + e.message); }
+};
+
+$('bReset').onclick = async () => {
+  const reg = await navigator.serviceWorker.getRegistration('./');
+  if (reg) await reg.unregister();
+  for (const k of await caches.keys()) if (k.startsWith('swtest-')) await caches.delete(k);
+  log('Removed. Reload to start over.');
+  refresh();
+};
+
+addEventListener('online', refresh);
+addEventListener('offline', refresh);
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js', { scope: './' })
+    .then(() => navigator.serviceWorker.ready)
+    .then(refresh)
+    .catch(e => { set('sSw', 'failed: ' + e.message, 'bad'); });
+  navigator.serviceWorker.addEventListener('controllerchange', refresh);
+}
+refresh();
+</script>
+</body>
+</html>
