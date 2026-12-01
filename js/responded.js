@@ -37,14 +37,19 @@ export async function setResponded(number, on, timeoutMs = 12000) {
 // Press-and-hold: onDone fires only after HOLD_MS of continuous press. The element gets class
 // 'holding' while pressed (CSS animates a fill over HOLD_MS). Moving off / lifting early cancels.
 export function attachHold(el, onDone) {
-  let timer = null;
+  let timer = null, x0 = 0, y0 = 0;
   const cancel = () => { clearTimeout(timer); timer = null; el.classList.remove('holding'); };
   el.addEventListener('pointerdown', e => {
     if (e.button > 0) return;
-    e.preventDefault();
     cancel();
+    x0 = e.clientX; y0 = e.clientY;
     el.classList.add('holding');
     timer = setTimeout(() => { timer = null; el.classList.remove('holding'); onDone(); }, HOLD_MS);
+  });
+  // A finger that moves more than ~10 px is scrolling, not holding (touch keeps sending events to
+  // the element it started on, so pointerleave alone wouldn't catch a swipe-then-rest)
+  el.addEventListener('pointermove', e => {
+    if (timer && Math.hypot(e.clientX - x0, e.clientY - y0) > 10) cancel();
   });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach(ev => el.addEventListener(ev, cancel));
   el.addEventListener('contextmenu', e => e.preventDefault()); // long-press menu on phones
