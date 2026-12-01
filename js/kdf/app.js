@@ -5,7 +5,7 @@ import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyT
 import { initList, renderChips, renderList, sortedVisible } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
-import { gpsPrefOn, setGpsPref, renderGpsBtn } from '../gpsbtn.js';
+import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
 
 // Crew response log state for the drawer's "✓ responded" control
