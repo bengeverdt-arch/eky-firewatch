@@ -1,3 +1,16 @@
 name = "dark-recipe-12d3"
 main = "worker.js"
 compatibility_date = "2024-01-01"
+
+# KDF incident poller — runs pollKDF() in kdf-worker.js (times are UTC)
+[triggers]
+crons = ["*/5 * * * *"]
+
+# KDF incident history (schema: db/kdf_schema.sql)
+[[d1_databases]]
+binding = "DB"
+database_name = "eky-kdf"
+database_id = "a008b445-2da0-4bf3-b680-dbbc483325cb"
+
+[observability]
+enabled = true
