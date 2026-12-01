@@ -18,6 +18,7 @@
  *  GET /kdf[?dropped=1&days=14] → KDF incidents (D1 history, live-feed fallback) — see kdf-worker.js
  *  GET /kdf/incident?n=      → One KDF incident + its change history
  *  GET /kdf/health           → KDF poller status
+ *  GET|POST /kdf/responded   → crew "responded" log (POST n=&on=1|0), never cached
  *  GET /health               → Health check
  *
  * CRON: every 5 min → pollKDF() records new/changed/dropped KDF incidents in D1 (env.DB).
