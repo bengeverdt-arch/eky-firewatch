@@ -58,6 +58,19 @@ CREATE TABLE IF NOT EXISTS kdf_events (
 CREATE INDEX IF NOT EXISTS idx_kdf_ev_number ON kdf_events(number, seen_at);
 CREATE INDEX IF NOT EXISTS idx_kdf_ev_seen   ON kdf_events(seen_at);
 
+-- Crew response log: fires the crew marked "responded" (press-and-hold on the fire card).
+-- Snapshot of the incident at the moment it was marked; current size/status come from a join.
+CREATE TABLE IF NOT EXISTS kdf_responded (
+  number        TEXT PRIMARY KEY,
+  name          TEXT,
+  code          TEXT,
+  county        TEXT,
+  status_at_mark TEXT,
+  size_at_mark  REAL,
+  discovered_at TEXT,
+  marked_at     TEXT NOT NULL
+);
+
 -- One row per poll, success or failure (pruned to 30 days)
 CREATE TABLE IF NOT EXISTS kdf_poll_log (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
