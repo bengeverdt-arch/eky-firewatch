@@ -32,11 +32,14 @@ export function renderChips() {
 function renderFrom() {
   const el = document.getElementById('kdfFrom');
   if (!el) return;
-  const src = kstate.me.source;
+  const src = kstate.me.source, g = kstate.gpsState;
   el.textContent =
     src === 'gps'    ? 'Straight-line distances from your GPS position.' :
-    src === 'manual' ? 'Distances from your saved pin (set on the Weather page — "⊕ GPS" there clears it).' :
-                       'Distances from London, KY (default) — allow location access for distances from you.';
+    src === 'manual' ? 'Distances from your saved pin. Tap the GPS button on the map to use GPS instead.' :
+    g === 'blocked'  ? 'GPS is blocked for this site — distances from London, KY. Allow location in your browser settings.' :
+    g === 'locating' ? 'Finding your GPS position… distances from London, KY for now.' :
+    g === 'nofix'    ? 'No GPS fix yet — distances from London, KY for now.' :
+                       'GPS is off — distances from London, KY. Tap the GPS button on the map to turn it on.';
   el.classList.toggle('warn', src !== 'gps');
 }
 
