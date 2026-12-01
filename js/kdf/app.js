@@ -260,6 +260,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (store.get('fwTheme') === 'light') document.documentElement.classList.add('light');
   applyThemeButton();
   document.getElementById('themeBtn').addEventListener('click', toggleTheme);
+  document.getElementById('gpsBtn').addEventListener('click', toggleGps);
   document.getElementById('bFirms').addEventListener('click', e => toggleFirms(e.currentTarget));
   document.getElementById('bPerim').addEventListener('click', e => togglePerim(e.currentTarget));
   document.getElementById('bImg').addEventListener('click', e => toggleImagery(e.currentTarget));
