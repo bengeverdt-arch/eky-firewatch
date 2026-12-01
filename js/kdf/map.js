@@ -81,9 +81,17 @@ export function fitAll(list) {
   map.fitBounds(L.latLngBounds(pts).pad(0.15), { maxZoom: 10 });
 }
 
+// On phones the drawer covers the bottom ~60% of the map, so aim the fire into the top part.
 export function flyTo(i) {
   const { map } = kstate;
-  if (map) map.flyTo([i.lat, i.lon], Math.max(map.getZoom(), 10), { duration: 0.6 });
+  if (!map) return;
+  const zoom = Math.max(map.getZoom(), 10);
+  let target = L.latLng(i.lat, i.lon);
+  if (window.matchMedia('(max-width: 760px)').matches) {
+    const p = map.project(target, zoom).add([0, map.getSize().y * 0.3]);
+    target = map.unproject(p, zoom);
+  }
+  map.flyTo(target, zoom, { duration: 0.6 });
 }
 
 // ── Optional overlays from existing worker routes ──
