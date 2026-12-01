@@ -76,9 +76,22 @@ export function initList({ select, rerender }) {
   document.getElementById('kdfList').addEventListener('click', e => {
     const c = e.target.closest('[data-num]'); if (c) select(c.dataset.num, true);
   });
-  // Phone: tap the sheet header to expand/collapse
+  // Phone: tapping anywhere on the collapsed sheet opens it (capture phase, so a half-visible
+  // chip can't toggle a filter by accident). When open, tapping the header background closes it.
+  const side = document.getElementById('kdfSide');
+  const phone = () => window.matchMedia('(max-width: 760px)').matches;
   document.getElementById('kdfSideHead').addEventListener('click', e => {
-    if (e.target.closest('button, select, label')) return;
-    if (window.matchMedia('(max-width: 760px)').matches) document.getElementById('kdfSide').classList.toggle('up');
-  });
+    if (!phone()) return;
+    if (!side.classList.contains('up')) { e.stopPropagation(); e.preventDefault(); side.classList.add('up'); return; }
+    if (!e.target.closest('button, select, label')) side.classList.remove('up');
+  }, true);
+  // Swipe on the grab handle / header: up opens, down closes
+  let y0 = null;
+  const head = document.getElementById('kdfSideHead').parentElement;
+  head.addEventListener('touchstart', e => { if (phone() && e.target.closest('.kgrab, .kside-head')) y0 = e.touches[0].clientY; }, { passive: true });
+  head.addEventListener('touchend', e => {
+    if (y0 == null) return;
+    const dy = e.changedTouches[0].clientY - y0; y0 = null;
+    if (dy < -30) side.classList.add('up'); else if (dy > 30) side.classList.remove('up');
+  }, { passive: true });
 }
