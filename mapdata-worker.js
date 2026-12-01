@@ -11,7 +11,9 @@ const ARC = {
   pri:   ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2', 'NAME'],
   rail:  ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/9', 'NAME'],
 };
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter',
+// overpass-api.de fails fast (502 "at capacity") when busy; mail.ru answered in ~11 s on 2026-12-01
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+  'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'];
 const UA = 'EKY-FireWatch/2.4 (cloudflare-worker; offline map kit)';
 // Must finish inside the client's 55 s relay timeout, or the client gives up and nothing gets cached
