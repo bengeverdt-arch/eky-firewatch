@@ -29,8 +29,13 @@ export function initEnroute(h) {
   });
   const sim = document.getElementById('routeSim');
   if (simMode) {
+    // Test mode (kdf.html?sim=1[&hdg=90]): heading comes from a slider, panel opens on load
     sim.hidden = false;
-    sim.querySelector('input').addEventListener('input', e => { heading = +e.target.value; headingSrc = 'sim'; update(); });
+    const input = sim.querySelector('input');
+    const h0 = parseInt(new URLSearchParams(location.search).get('hdg'), 10);
+    if (h0 >= 0 && h0 < 360) input.value = h0;
+    input.addEventListener('input', e => { heading = +e.target.value; headingSrc = 'sim'; update(); });
+    toggle();
   }
   document.addEventListener('visibilitychange', () => {
     if (active && document.visibilityState === 'visible' && !wakeLock) requestWakeLock(); // lock is dropped when hidden
