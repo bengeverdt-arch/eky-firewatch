@@ -149,6 +149,7 @@ async function load() {
   } finally {
     loading = false;
   }
+  await respP;
   if (loadAgain) { loadAgain = false; return load(); }
   render();
   if (kstate.selected && isOpen()) {
