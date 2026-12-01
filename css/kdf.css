@@ -96,8 +96,11 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .kdf-lbl.sel { border-color:#ff4500 !important; }
 .kdf-hide-labels .kdf-lbl:not(.sel) { display:none; }
 
-/* GPS toggle on the map (bottom-left, in thumb reach on phones) */
-.kgps { position:absolute; z-index:960; left:10px; bottom:24px; }
+/* GPS toggle in the header — compact pill, color = state */
+.gpsbtn.compact { font-size:13px; letter-spacing:1px; padding:6px 11px; min-height:36px; border-radius:18px; }
+.kh-short { display:none; }
+/* layers: a row of buttons on desktop; one "☰ LAYERS" menu on phones */
+.klayers { display:none; position:absolute; z-index:510; top:8px; right:8px; }
 .kdf-me span { display:block; width:18px; height:18px; border-radius:50%; background:rgba(0,229,160,.35);
   border:3px solid #00e5a0; box-shadow:0 0 10px #00e5a0; }
 .kdf-pnote { color:#888; font-size:10px; }
