@@ -280,9 +280,8 @@ async function writePdf(g, tiles, overlays, fire) {
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`,
     `<< /Title ${pdfStr(`${fire.name} #${fire.number} - fire map`)} /Creator (EKY Fire Radar) /Producer (EKY Fire Radar mapkit) >>`,
     ...layerNames.map(nm => `<< /Type /OCG /Name ${pdfStr(nm)} >>`),
-    ...tiles.map(t => t.bytes
-      ? { dict: `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${t.bytes.length} >>`, data: t.bytes }
-      : `null`),
+    ...tiles.filter(t => t.bytes).map(t =>
+      ({ dict: `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${t.bytes.length} >>`, data: t.bytes })),
   ];
   const enc = new TextEncoder();
   const parts = [], offsets = []; let len = 0;
