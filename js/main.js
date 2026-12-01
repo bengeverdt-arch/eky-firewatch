@@ -60,6 +60,7 @@ export async function loadAll() {
     if(btn) btn.classList.remove('spin');
     loading = false;
   }
+  if (loadAgain) { loadAgain = false; return loadAll(); }
   // Loaded with a cached GPS fix → take a fresh one now; reload only if we actually moved
   if (refine && await refineGps()) loadAll();
 }
