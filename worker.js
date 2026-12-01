@@ -128,7 +128,8 @@ export default {
 
     const cache    = caches.default;
     const cacheKey = new Request(url.toString());
-    const cached   = await cache.match(cacheKey);
+    const cacheable = request.method === 'GET' && !NO_CACHE.has(url.pathname);
+    const cached   = cacheable ? await cache.match(cacheKey) : null;
     if (cached) {
       const resp = new Response(cached.body, cached);
       resp.headers.set('X-Cache', 'HIT');
