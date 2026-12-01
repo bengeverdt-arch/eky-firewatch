@@ -17,15 +17,21 @@ export async function fetchResponded(timeoutMs = 12000) {
 }
 
 // Form-encoded POST = a "simple" CORS request (no preflight)
-export async function setResponded(number, on) {
-  const res = await fetch(`${WORKER}/kdf/responded`, {
-    method: 'POST', cache: 'no-store',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ n: number, on: on ? '1' : '0' }).toString(),
-  });
-  const d = await res.json().catch(() => null);
-  if (!res.ok || !d || d.error || !Array.isArray(d.fires)) throw new Error(d?.message || `HTTP ${res.status}`);
-  return d.fires;
+export async function setResponded(number, on, timeoutMs = 12000) {
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeoutMs);
+  try {
+    const res = await fetch(`${WORKER}/kdf/responded`, {
+      method: 'POST', cache: 'no-store', signal: ctl.signal,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ n: number, on: on ? '1' : '0' }).toString(),
+    });
+    const d = await res.json().catch(() => null);
+    if (!res.ok || !d || d.error || !Array.isArray(d.fires)) throw new Error(d?.message || `HTTP ${res.status}`);
+    return d.fires;
+  } catch (e) {
+    throw e.name === 'AbortError' ? new Error('no connection') : e;
+  } finally { clearTimeout(t); }
 }
 
 // Press-and-hold: onDone fires only after HOLD_MS of continuous press. The element gets class
