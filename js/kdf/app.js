@@ -103,7 +103,7 @@ async function load() {
   if (loading) return;
   loading = true;
   try {
-    const d = await fetchJSON(`/kdf?v=${API_V}`);
+    const d = await fetchJSON(kstate.showDropped ? `/kdf?v=${API_V}&dropped=1&days=${DROPPED_DAYS}` : `/kdf?v=${API_V}`);
     if (!Array.isArray(d.features)) throw new Error('bad response');
     kstate.incidents = d.features.map(normalize).filter(Boolean);
     kstate.meta = d.meta || null;
