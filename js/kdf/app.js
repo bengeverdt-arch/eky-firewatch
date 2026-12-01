@@ -130,6 +130,12 @@ function renderHealth() {
   const n = kstate.incidents.filter(i => i.inFeed).length, on = kstate.incidents.filter(i => i.ongoing).length;
   const counts = `${n} fire${n === 1 ? '' : 's'} listed · ${on} ongoing`;
 
+  // 0. Phone says no signal, showing the saved list
+  if (kstate.lastLoadError && kstate.lastLoadOk && navigator.onLine === false) {
+    const maps = kstate.savedMapCount ? ` · ${kstate.savedMapCount} map${kstate.savedMapCount === 1 ? '' : 's'} saved — open from the fire card` : '';
+    set('bad', `NO SIGNAL — fire list from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)})${maps}`);
+    return;
+  }
   // 1. This page can't reach the worker
   if (kstate.lastLoadError) {
     if (!kstate.lastLoadOk) {
