@@ -129,12 +129,13 @@ function onFix(pos) {
   if (acc <= 500) hooks.relocate(lat, lon); // good enough for distances
 
   const t = pos.timestamp || Date.now();
+  // "Moving?" uses any usable fix (poor-GPS driving shouldn't read as stopped); the jitter
+  // threshold grows with the fix's own uncertainty
+  if (acc <= 500 && (!lastMove || distMi(lastMove.lat, lastMove.lon, lat, lon) * M_PER_MI >= Math.max(STOP_M, acc))) lastMove = { lat, lon, t };
   if (acc > MAX_ACC_M) { update(); return; } // too coarse to tell direction from
   const fix = { lat, lon, t, acc };
   track.push(fix);
   track = track.filter(p => t - p.t < TRACK_MS).slice(-TRACK_MAX);
-
-  if (!lastMove || distMi(lastMove.lat, lastMove.lon, lat, lon) * M_PER_MI >= STOP_M) lastMove = { lat, lon, t };
 
   // Newest fix far enough back to give a real chord (padded by both fixes' accuracy)
   const anchorAt = mi => [...track].reverse().find(p =>
