@@ -108,6 +108,8 @@ export function setFemsForecast(rows, station) {
 }
 
 export function rerenderForecast() { if (lastDays) renderCards(lastDays); }
+// The front note compares the forecast with current NWS obs — redraw once both are in
+export function refreshFrontNote() { if (lastDays) renderFrontNote(buildFrontNote(state.wx, lastDays)); }
 
 export async function fetchForecast() {
   setSplash('FETCHING 5-DAY FORECAST...', 60);
