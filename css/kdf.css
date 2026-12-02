@@ -164,6 +164,9 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 /* "✓ MAPS ON THIS PHONE" line at the top of the fire list */
 .kmaps { font-family:var(--mono); font-size:10px; letter-spacing:.6px; color:#22c55e; margin-top:6px; line-height:1.7; }
 .kmaps[hidden] { display:none; }
+.kauto { display:flex; gap:8px; align-items:flex-start; margin-top:8px; font-size:11px; line-height:1.4; color:var(--muted); cursor:pointer; }
+.kauto input { width:18px; height:18px; margin:0; flex-shrink:0; accent-color:#22c55e; }
+.kauto b { font-family:var(--mono); font-weight:600; letter-spacing:.6px; color:var(--text); }
 .kmap-busy { color:#f59e0b; }
 html.light .kmap-busy { color:#b45309; }
 .kmap-link { font:inherit; color:inherit; background:none; border:none; padding:0; text-decoration:underline;

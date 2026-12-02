@@ -7,7 +7,7 @@ import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
-import { savedMaps, syncMaps, buildingNow } from './mapbtn.js';
+import { savedMaps, syncMaps, buildingNow, autoOn, setAutoOn } from './mapbtn.js';
 
 // Crew response log state for the drawer's "✓ responded" control
 async function loadResponded() {
@@ -376,6 +376,13 @@ window.addEventListener('DOMContentLoaded', async () => {
   // (offline helper switch = js/offline.js, loaded as its own script in kdf.html)
   document.getElementById('kdfMaps').addEventListener('click', e => {
     const b = e.target.closest('[data-n]'); if (b) select(b.dataset.n, true);
+  });
+  const auto = document.getElementById('kdfAuto');            // auto-download maps (off by default)
+  auto.checked = autoOn();
+  auto.addEventListener('change', () => {
+    setAutoOn(auto.checked);
+    autoMaps(true);
+    if (kstate.selected && isOpen()) { const i = kstate.incidents.find(x => x.number === kstate.selected); if (i) openDrawer(i); }
   });
   addEventListener('fw-maps-changed', renderMaps);
   addEventListener('online', () => load());

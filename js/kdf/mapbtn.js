@@ -4,10 +4,11 @@
 // maps/sw.js (scope /maps/ only) → OPEN MAP shows it in Safari's PDF viewer with the fire's name
 // → Share → Avenza.
 // Saved maps survive reloads. No service worker available → in-memory blob link.
-// Auto: with fresh data + a GPS/pin location, ongoing fires within AUTO_MI build by themselves
+// Auto (OFF by default — per-phone checkbox in the ☰ list, saved as fwAutoMaps='on'):
+// with fresh data + a GPS/pin location, ongoing fires within AUTO_MI build by themselves
 // (nearest first, one at a time, only while this page is open — iPhone Safari can't run in the
 // background). A saved map is deleted KEEP_AFTER_H after its fire leaves KDF's list.
-// Per-phone off switch: kdf.html?automaps=off (…=on turns it back on).
+// kdf.html?automaps=on|off also sets it.
 // Build state lives here, per fire, so the drawer's 2-minute refresh never wipes a build in progress.
 
 import { esc, store as ls } from './util.js';
@@ -133,7 +134,8 @@ function render(i) {
           <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names
             and KDF's circle · about 15 MB · takes 15–60 s.
             Needs signal. Keep the screen on while it builds.
-            ${autoOn() ? `Ongoing fires within ${AUTO_MI} mi of you build by themselves while this page is open.` : ''}</div>`;
+            ${autoOn() ? `Ongoing fires within ${AUTO_MI} mi of you build by themselves while this page is open.`
+                       : `Tip: turn on AUTO-DOWNLOAD MAPS in the ☰ list to get fires within ${AUTO_MI} mi automatically.`}</div>`;
   }
   el.innerHTML = h;
   el.querySelector('#kmBuild')?.addEventListener('click', () => build(i));
@@ -214,8 +216,9 @@ async function build(i, auto = false) {
 export function autoOn() {
   const q = new URLSearchParams(location.search).get('automaps');
   if (q === 'off' || q === 'on') ls.set('fwAutoMaps', q);
-  return ls.get('fwAutoMaps') !== 'off';
+  return ls.get('fwAutoMaps') === 'on';
 }
+export function setAutoOn(on) { ls.set('fwAutoMaps', on ? 'on' : 'off'); }
 const autoFails = new Map();   // fire number → { n, t } — retry a failed auto build after 10 min, 3 tries max
 let lastSync = null;
 export async function syncMaps(args) {
