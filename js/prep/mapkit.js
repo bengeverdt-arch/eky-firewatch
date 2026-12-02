@@ -6,8 +6,8 @@
 //   (Steep-slope shading was tried 2026-12-02 and cut on user feedback: colors muddied the topo —
 //   read the contour lines instead.)
 //   Georeferenced with ISO 32000 /Measure /GEO (WGS84 corners).
-//   Same build also writes a KML of the vector layers (Avenza flattens PDF layers; KML imports
-//   as features you can hide/show and tap).
+//   (A KML layers file was tried 2026-12-02 and cut: Avenza wouldn't import it from Files, and the
+//   PDF already shows every layer.)
 // Proven on the user's iPhone (2026-12-01): Safari PDF viewer → Share → Avenza imports with location.
 
 import { WORKER } from '../kdf/util.js';
@@ -270,33 +270,6 @@ function labelOps(lb, font, sz, rgb) {
          `BT /${font} ${sz} Tf ${tm} 0 Tr ${rgb.join(' ')} rg ${t} Tj ET\n`;
 }
 
-// ── KML of the vector layers (Avenza imports it into the fire's map as real features) ──
-const xmlEsc = t => String(t).replace(/[<>&'"]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[ch]));
-const kmlCol = rgb => 'ff' + rgb.slice().reverse().map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
-const kmlCoords = line => line.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(' ');
-function makeKml(fire, overlays, circle) {
-  const styles = overlays.map((l, i) =>
-    `<Style id="s${i}"><LineStyle><color>${kmlCol(l.style.rgb)}</color><width>${Math.max(2, Math.round(l.style.w * 0.8))}</width></LineStyle></Style>`);
-  const folders = overlays.map((l, i) => `<Folder><name>${xmlEsc(l.name)}</name>` + l.lines.map((ln, k) =>
-    `<Placemark>${l.names[k] ? `<name>${xmlEsc(l.names[k])}</name>` : ''}<styleUrl>#s${i}</styleUrl><LineString><coordinates>${kmlCoords(ln)}</coordinates></LineString></Placemark>`).join('') + '</Folder>');
-  const places = (overlays.places || []).map(p =>
-    `<Placemark><name>${xmlEsc(p.name)}</name><description>${xmlEsc(p.cls)} (USGS name)</description><styleUrl>#pl</styleUrl><Point><coordinates>${p.at[0].toFixed(5)},${p.at[1].toFixed(5)}</coordinates></Point></Placemark>`).join('');
-  return `<?xml version="1.0" encoding="UTF-8"?>
-<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(`${fire.name} #${fire.number} - layers`)}</name>
-<description>EKY Fire Radar. Roads: Census TIGER. Tracks/trails: OpenStreetMap contributors. Streams and names: USGS.</description>
-${styles.join('\n')}
-<Style id="kdf"><LineStyle><color>${kmlCol([0.85, 0, 0])}</color><width>4</width></LineStyle></Style>
-<Style id="pl"><IconStyle><color>ff00468c</color><scale>0.8</scale></IconStyle><LabelStyle><color>ff00468c</color></LabelStyle></Style>
-<Folder><name>KDF blurred area (fire is inside)</name>
-<Placemark><name>KDF blurred area - fire is somewhere inside</name><styleUrl>#kdf</styleUrl><LineString><coordinates>${kmlCoords(circle)}</coordinates></LineString></Placemark>
-<Placemark><name>KDF circle center (NOT the fire)</name><Point><coordinates>${fire.lon.toFixed(5)},${fire.lat.toFixed(5)}</coordinates></Point></Placemark>
-</Folder>
-${places ? `<Folder><name>Place names (USGS)</name>${places}</Folder>` : ''}
-${folders.join('\n')}
-</Document></kml>
-`;
-}
-
 // ── PDF writer ──
 async function deflate(bytes) {
   const out = new Response(new Blob([bytes]).stream().pipeThrough(new CompressionStream('deflate')));
@@ -473,7 +446,7 @@ export const mapFileName = (fire, ext = 'pdf') =>
   `${ascii(fire.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Fire'}-${ascii(fire.number)}.${ext}`;
 
 // fire: { name, number, county, lat, lon, radius }  (lat/lon = KDF's blurred center)
-// onProgress({ stage, done, total })  →  { file, kml, sizeMB, missing, failed:[layer labels], secs }
+// onProgress({ stage, done, total })  →  { file, sizeMB, missing, failed:[layer labels], secs }
 export async function buildFireMap(fire, { onProgress = () => {}, signal } = {}) {
   const t0 = performance.now();
   const g = tileGrid(fire.lat, fire.lon);
@@ -486,6 +459,5 @@ export async function buildFireMap(fire, { onProgress = () => {}, signal } = {})
   onProgress({ stage: 'pdf' });
   const blob = await writePdf(g, tiles, overlays, fire);
   const file = new File([blob], mapFileName(fire), { type: 'application/pdf' });
-  const kml = new File([makeKml(fire, overlays, kdfCircle(fire))], mapFileName(fire, 'kml'), { type: 'application/vnd.google-earth.kml+xml' });
-  return { file, kml, sizeMB: blob.size / 1048576, missing, failed: overlays.failed, secs: (performance.now() - t0) / 1000 };
+  return { file, sizeMB: blob.size / 1048576, missing, failed: overlays.failed, secs: (performance.now() - t0) / 1000 };
 }
