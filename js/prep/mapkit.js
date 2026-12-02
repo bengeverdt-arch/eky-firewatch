@@ -111,6 +111,14 @@ const arcURL = (src, bb, offset) => `${ARC_SRC[src][0]}/query?where=1%3D1&geomet
   `&spatialRel=esriSpatialRelIntersects&outFields=${ARC_SRC[src][1]}&returnGeometry=true&outSR=4326&geometryPrecision=5` +
   `&resultOffset=${offset}&f=geojson`;
 
+// Both signals (Safari < 17.4 has no AbortSignal.any)
+function anySignal(...sigs) {
+  if (AbortSignal.any) return AbortSignal.any(sigs);
+  const c = new AbortController();
+  for (const x of sigs) { if (x.aborted) { c.abort(x.reason); break; } x.addEventListener('abort', () => c.abort(x.reason), { once: true }); }
+  return c.signal;
+}
+
 const getJSON = async (url, opt = {}, ms = 30000) => {
   const r = await fetch(url, { ...opt, signal: AbortSignal.timeout(ms) });
   if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -176,14 +184,44 @@ const featsOf = (gj, prop) => {
 };
 const joinFeats = (...fs) => ({ lines: fs.flatMap(f => f.lines), names: fs.flatMap(f => f.names) });
 
+// PNG → raw pixels without a canvas. Safari's fingerprint protection can add noise to canvas
+// read-back (getImageData); elevation is R×256 m, so ±1 of noise = 256 m cliffs everywhere.
+// Handles what terrarium tiles use: 8-bit RGB / RGBA, not interlaced.
+async function decodePng(buf) {
+  const u = new Uint8Array(buf), dv = new DataView(buf);
+  if (u[0] !== 0x89 || u[1] !== 0x50) throw new Error('not png');
+  let w = 0, h = 0, ct = 0, idat = [], o = 8;
+  while (o < u.length) {
+    const len = dv.getUint32(o), type = String.fromCharCode(u[o + 4], u[o + 5], u[o + 6], u[o + 7]);
+    if (type === 'IHDR') {
+      w = dv.getUint32(o + 8); h = dv.getUint32(o + 12); ct = u[o + 17];
+      if (u[o + 16] !== 8 || (ct !== 2 && ct !== 6) || u[o + 20] !== 0) throw new Error('png format');
+    } else if (type === 'IDAT') idat.push(u.subarray(o + 8, o + 8 + len));
+    else if (type === 'IEND') break;
+    o += 12 + len;
+  }
+  const raw = new Uint8Array(await new Response(new Blob(idat).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+  const bpp = ct === 6 ? 4 : 3, stride = w * bpp, out = new Uint8Array(h * stride);
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, row = y * stride, up = row - stride;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[src + x], A = x >= bpp ? out[row + x - bpp] : 0, B = y ? out[up + x] : 0, C = x >= bpp && y ? out[up + x - bpp] : 0;
+      let p;
+      if (f === 0) p = 0; else if (f === 1) p = A; else if (f === 2) p = B; else if (f === 3) p = (A + B) >> 1;
+      else { const q = A + B - C, pa = Math.abs(q - A), pb = Math.abs(q - B), pc = Math.abs(q - C); p = pa <= pb && pa <= pc ? A : pb <= pc ? B : C; }
+      out[row + x] = (v + p) & 255;
+    }
+  }
+  return { w, h, bpp, px: out };
+}
+
 // Steep-slope shading: one image over the whole page, on the same Web-Mercator grid as the topo
 // tiles (z13 pixel = 8 × 8 page points). Slope = Horn's method on the elevation, in percent.
 async function fetchSlope(g, signal) {
   const sh = g.z - DEM_Z, k = 2 ** sh;                               // z16 → z13: 8 topo px per DEM px
   const X0 = g.tx0 >> sh, X1 = (g.tx0 + g.cols - 1) >> sh, Y0 = g.ty0 >> sh, Y1 = (g.ty0 + g.rows - 1) >> sh;
   const MW = (X1 - X0 + 1) * 256, MH = (Y1 - Y0 + 1) * 256;
-  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(MW, MH) : Object.assign(document.createElement('canvas'), { width: MW, height: MH });
-  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  const elev = new Float32Array(MW * MH);
   const jobs = [];
   for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) jobs.push({ x, y });
   let next = 0, bad = 0;
@@ -193,22 +231,25 @@ async function fetchSlope(g, signal) {
       let ok = false;
       for (let i = 0; i < 3 && !ok; i++) {
         if (i) await sleep(500 * i);
+        if (signal.aborted) throw signal.reason;
         try {
-          const r = await fetch(DEM_URL(DEM_Z, j.x, j.y), { mode: 'cors', signal: signal || AbortSignal.timeout(30000) });
+          const r = await fetch(DEM_URL(DEM_Z, j.x, j.y), { mode: 'cors', signal: anySignal(signal, AbortSignal.timeout(30000)) });
           if (!r.ok) continue;
-          const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-          ctx.drawImage(bmp, (j.x - X0) * 256, (j.y - Y0) * 256); bmp.close?.();
+          const t = await decodePng(await r.arrayBuffer());
+          if (t.w !== 256 || t.h !== 256) continue;
+          const ox0 = (j.x - X0) * 256, oy0 = (j.y - Y0) * 256;
+          for (let yy = 0; yy < 256; yy++) for (let xx = 0; xx < 256; xx++) {
+            const q = (yy * 256 + xx) * t.bpp;
+            elev[(oy0 + yy) * MW + ox0 + xx] = t.px[q] * 256 + t.px[q + 1] + t.px[q + 2] / 256 - 32768;
+          }
           ok = true;
-        } catch (e) { if (signal?.aborted) throw e; }
+        } catch (e) { if (signal.aborted) throw e; }
       }
       if (!ok) bad++;
     }
   }));
   if (bad) return null;                                              // a hole would read as flat ground — skip the layer
-  const px = ctx.getImageData(0, 0, MW, MH).data;
-  cv.width = 0; cv.height = 0;                                       // free the canvas memory now (iOS)
-  const elev = new Float32Array(MW * MH);
-  for (let i = 0; i < elev.length; i++) elev[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+  for (let i = 0; i < elev.length; i += 97) if (!(elev[i] > -100 && elev[i] < 2100)) return null;   // KY: 79–1263 m → junk data
 
   // Output = exactly the page's box: topo px (tx0*256 …) / k
   const w = g.cols * 256 / k, h = g.rows * 256 / k;
@@ -403,6 +444,14 @@ function makePdf(g, tiles, overlays, fire, slope) {
     const [x, y] = toPt(p.at), mark = p.cls !== 'Valley';             // hollers: name only; knobs/gaps/ridges: a mark + name
     return { x: mark ? x + 12 : x, y, text: p.name, w: textW(p.name, PLACE_SZ), mark, px: x, py: y, left: mark, cls: p.cls };
   }).filter(l => !keepOut([l.left ? l.x + l.w / 2 : l.x, l.y], l.w));
+  {                                                                   // drop names that would sit on another name
+    const taken = sLabels.map(b => ({ cx: b.x, cy: b.y, w: b.w }));
+    for (let k = pLabels.length - 1; k >= 0; k--) {
+      const l = pLabels[k], cx = l.left ? l.x + l.w / 2 : l.x;
+      if (taken.some(t => Math.abs(t.cx - cx) < (t.w + l.w) / 2 && Math.abs(t.cy - l.y) < PLACE_SZ * 1.4)) pLabels.splice(k, 1);
+      else taken.push({ cx, cy: l.y, w: l.w });
+    }
+  }
   const labelLayers = [
     ...(sLabels.length ? [{ name: 'Stream names (USGS)', labels: sLabels, font: 'F3', sz: STREAM_SZ, rgb: STREAM_RGB }] : []),
     ...(pLabels.length ? [{ name: 'Hollers, knobs, gaps (USGS names)', labels: pLabels, font: 'F2', sz: PLACE_SZ, rgb: PLACE_RGB }] : []),
@@ -543,13 +592,15 @@ export async function buildFireMap(fire, { onProgress = () => {}, signal } = {})
   const t0 = performance.now();
   const g = tileGrid(fire.lat, fire.lon);
   const overlaysWithin = startOverlays(g.bounds);                   // in parallel with tiles
-  const slopeP = fetchSlope(g, signal).catch(() => null);
+  const slopeStop = new AbortController();                          // stopped if it isn't done in time (memory)
+  const slopeP = fetchSlope(g, signal ? anySignal(signal, slopeStop.signal) : slopeStop.signal).catch(() => null);
   const tiles = await fetchTiles(g, (done, total, pass) => onProgress({ stage: pass || 'tiles', done, total }), signal);
   const missing = tiles.filter(t => !t.bytes).length;
   if (missing > tiles.length * 0.25) throw new Error(`USGS map server not answering (${missing}/${tiles.length} pieces missing)`);
   onProgress({ stage: 'overlays' });
   const overlays = await overlaysWithin(OVERLAY_WAIT_MS);
   const slope = await Promise.race([slopeP, sleep(15000).then(() => null)]);   // usually long done by now
+  slopeStop.abort();
   if (!slope) overlays.failed.push('slope shading');
   onProgress({ stage: 'pdf' });
   const blob = await writePdf(g, tiles, overlays, fire, slope);

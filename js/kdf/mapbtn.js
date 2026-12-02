@@ -103,9 +103,11 @@ function render(i) {
             ${busy ? '' : '<button class="km-sec" id="kmBuild">Rebuild</button>'}
           </div>
           <div class="km-note">${esc(b.info)} <a class="km-alt" href="${esc(b.href)}">Map didn't open? Tap here.</a></div>
-          ${b.kmlHref ? `<a class="km-btn km-kml" href="${esc(b.kmlHref)}" ${b.kmlFile ? `download="${esc(b.kmlFile.name)}"` : 'target="_blank"'}>LAYERS FILE (KML) → Avenza</a>
-          <div class="km-note">Optional, after the map is in Avenza: open this → Share → Avenza → pick this fire's map.
-            Roads, tracks, trails, streams and names come in as layers you can hide, show and tap.</div>`
+          ${b.kmlHref ? `<a class="km-btn km-kml" href="${esc(b.kmlHref)}" download="${esc(b.kmlFile?.name || b.kmlHref.split('/').pop())}">LAYERS FILE (KML) → Avenza</a>
+          <div class="km-row"><button class="km-sec" id="kmShareKml">AirDrop / share layers file</button></div>
+          <div class="km-note">Optional, after the map is in Avenza: tap LAYERS FILE → Download → open it from Safari's
+            downloads (↓) → Share → Avenza → pick this fire's map. Roads, tracks, trails, streams and names come in as
+            layers you can hide, show and tap.</div>`
           : '<div class="km-note">Rebuild to also get the layers file (KML) for Avenza.</div>'}
           ${busy ? busyNote() : ''}`;
   } else if (busy) {
@@ -114,12 +116,14 @@ function render(i) {
     h += `<button class="km-btn" id="kmBuild">TRY AGAIN</button><div class="km-note km-bad">Map failed: ${esc(b.msg)}</div>`;
   } else {
     h += `<button class="km-btn" id="kmBuild">🗺 BUILD MAP FOR AVENZA</button>
-          <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams and KDF's circle · about 15 MB · takes 15–60 s.
+          <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names, steep-ground shading
+            and KDF's circle (+ a layers file) · about 15 MB · takes 15–60 s.
             Needs signal. Keep the screen on while it builds.</div>`;
   }
   el.innerHTML = h;
   el.querySelector('#kmBuild')?.addEventListener('click', () => build(i));
   el.querySelector('#kmShare')?.addEventListener('click', () => share(i));
+  el.querySelector('#kmShareKml')?.addEventListener('click', () => share(i, true));
 }
 
 // Save the PDF (+ its KML) where maps/sw.js serves them. Returns the PDF's /maps/ path, or null (→ blob fallback).
@@ -129,11 +133,15 @@ async function store(i, file, kml) {
     const c = await mapsCache();
     for (const e of await savedEntries()) if (e.num === i.number) await dropEntry(c, e);   // older copy of this fire
     const path = `/maps/${file.name}`, built = new Date().toISOString();
-    if (kml) await c.put(`/maps/${kml.name}`, new Response(kml, { headers: {
-      'Content-Type': 'application/vnd.google-earth.kml+xml', 'Content-Length': String(kml.size),
-      'Content-Disposition': `attachment; filename="${kml.name}"`, 'X-Built': built } }));
     await c.put(path, new Response(file, { headers: {
       'Content-Type': 'application/pdf', 'Content-Length': String(file.size), 'X-Built': built } }));
+    if (kml) try {                                                   // the map matters more — a full phone skips only this
+      await c.put(`/maps/${kml.name}`, new Response(kml, { headers: {
+        'Content-Type': 'application/vnd.google-earth.kml+xml', 'Content-Length': String(kml.size),
+        'Content-Disposition': `attachment; filename="${kml.name}"`, 'X-Built': built } }));
+    } catch { /* no layers file this time */ }
+    // A phone still running the older /maps/ helper (PDF only) → fetch the new one now
+    navigator.serviceWorker.getRegistration('/maps/').then(r => r?.update()).catch(() => {});
     navigator.storage?.persist?.().catch(() => {});
     await trimSaved();
     dispatchEvent(new Event('fw-maps-changed'));                     // "Maps on this phone" line
@@ -145,6 +153,7 @@ async function build(i) {
   if (busy) return;
   const prev = builds.get(i.number);
   const b = { state: 'building', label: 'Starting…', pct: 1, prev: prev?.state === 'done' ? prev : null };
+  builds.delete(i.number);                                           // re-insert → newest last (the in-memory trim relies on it)
   builds.set(i.number, b);
   busy = i.name;
   render(i);
@@ -181,6 +190,7 @@ async function build(i) {
   } catch (e) {
     const msg = e.message || String(e);
     if (b.prev) {                                                   // failed rebuild → keep the map we had
+      builds.delete(i.number);
       builds.set(i.number, { ...b.prev, info: `Rebuild failed (${msg}) — this is the earlier map. ${b.prev.info}` });
     } else Object.assign(b, { state: 'error', msg });
   } finally {
@@ -191,15 +201,16 @@ async function build(i) {
   if (current && current.number !== i.number) render(current);   // other card was showing "busy"
 }
 
-async function share(i) {
+async function share(i, kml = false) {
   const b = builds.get(i.number);
-  if (!b?.href) return;
+  const href = kml ? b?.kmlHref : b?.href;
+  if (!href) return;
   try {
-    let file = b.file;
+    let file = kml ? b.kmlFile : b.file;
     if (!file) {
-      const r = await (await mapsCache()).match(b.href);
-      if (!r) throw new Error('map no longer saved — tap Rebuild');
-      file = new File([await r.blob()], b.href.split('/').pop(), { type: 'application/pdf' });
+      const r = await (await mapsCache()).match(href);
+      if (!r) throw new Error((kml ? 'layers file' : 'map') + ' no longer saved — tap Rebuild');
+      file = new File([await r.blob()], href.split('/').pop(), { type: kml ? 'application/vnd.google-earth.kml+xml' : 'application/pdf' });
     }
     if (!navigator.canShare?.({ files: [file] })) throw new Error("this browser can't share files");
     await navigator.share({ files: [file] });
