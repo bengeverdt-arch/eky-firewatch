@@ -116,7 +116,7 @@ function render(i) {
     h += `<button class="km-btn" id="kmBuild">TRY AGAIN</button><div class="km-note km-bad">Map failed: ${esc(b.msg)}</div>`;
   } else {
     h += `<button class="km-btn" id="kmBuild">🗺 BUILD MAP FOR AVENZA</button>
-          <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names, steep-ground shading
+          <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names
             and KDF's circle (+ a layers file) · about 15 MB · takes 15–60 s.
             Needs signal. Keep the screen on while it builds.</div>`;
   }
