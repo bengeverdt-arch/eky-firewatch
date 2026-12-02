@@ -2,7 +2,10 @@
 // Built on the phone at tap time:
 //   USGS Topo tiles (public domain, JPEG) → embedded as-is, one PDF image per tile (no canvas →
 //   no iOS canvas-size cap, no re-compression) + roads/trails/streams as vector lines + KDF's
-//   blurred circle. Georeferenced with ISO 32000 /Measure /GEO (WGS84 corners).
+//   blurred circle + steep-slope shading (USGS 3DEP) + place and stream names (USGS GNIS / NHD).
+//   Georeferenced with ISO 32000 /Measure /GEO (WGS84 corners).
+//   Same build also writes a KML of the vector layers (Avenza flattens PDF layers; KML imports
+//   as features you can hide/show and tap).
 // Proven on the user's iPhone (2026-12-01): Safari PDF viewer → Share → Avenza imports with location.
 
 import { WORKER } from '../kdf/util.js';
@@ -88,6 +91,12 @@ const ARC_SRC = {
   pri:   ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/2', 'NAME'],
   rail:  ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/9', 'NAME'],
 };
+const GNIS = 'https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/5';   // Landforms: valleys, summits, gaps, ridges…
+const SLOPE_URL = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
+// 30 % = 16.70°, 45 % = 24.23°. Classes come back as 0 / 100 / 200 (spaced out so no color step can blur them).
+const SLOPE_RULE = { rasterFunction: 'Remap', outputPixelType: 'U8', rasterFunctionArguments: {
+  InputRanges: [0, 16.70, 16.70, 24.23, 24.23, 90], OutputValues: [0, 100, 200], Raster: { rasterFunction: 'Slope Degrees' } } };
+const SLOPE_COL = [null, [255, 215, 0, 82], [235, 70, 0, 82]];    // r g b alpha(0-255): 30–45 % yellow, >45 % orange-red
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'];
@@ -135,6 +144,12 @@ async function getOne(src, bb, offset) {
 // ArcGIS caps rows per request (NHD: 2000) → page with resultOffset
 async function getLayer(src, bb) {
   if (src === 'osm') return getOne(src, bb, 0);
+  if (src === 'gnis') {                                              // straight from USGS (CORS *), small answer
+    const d = await getJSON(`${GNIS}/query?where=1%3D1&geometry=${bb}&geometryType=esriGeometryEnvelope&inSR=4326` +
+      `&spatialRel=esriSpatialRelIntersects&outFields=gaz_name,gaz_featureclass&returnGeometry=true&outSR=4326&f=geojson`, {}, 30000);
+    if (!Array.isArray(d.features)) throw new Error('bad response');
+    return d;
+  }
   const features = [];
   for (let page = 0, off = 0; page < 6; page++) {
     const d = await getOne(src, bb, off);
@@ -146,16 +161,65 @@ async function getLayer(src, bb) {
   return { features };
 }
 
-const linesOf = gj => (gj?.features || []).flatMap(f => {
-  const g = f.geometry; if (!g) return [];
-  return g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
-});
+// GeoJSON lines → { lines: [[lon,lat]…], names: [name per line] }
+const featsOf = (gj, prop) => {
+  const lines = [], names = [];
+  for (const f of gj?.features || []) {
+    const g = f.geometry; if (!g) continue;
+    const parts = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : [];
+    const nm = prop ? String(f.properties?.[prop] || '').trim() : '';
+    for (const p of parts) { lines.push(p); names.push(nm); }
+  }
+  return { lines, names };
+};
+const joinFeats = (...fs) => ({ lines: fs.flatMap(f => f.lines), names: fs.flatMap(f => f.names) });
+
+// Steep-slope shading: one image over the whole page, same Web-Mercator box as the tile grid
+// (page is linear in Mercator → exact fit). 1 slope pixel = 4 page points (~7.6 m on the ground).
+async function fetchSlope(g, signal) {
+  const m = px => px / g.W * 2 * MERC_HALF;
+  const xmin = m(g.tx0 * 256) - MERC_HALF, xmax = m((g.tx0 + g.cols) * 256) - MERC_HALF;
+  const ymax = MERC_HALF - m(g.ty0 * 256), ymin = MERC_HALF - m((g.ty0 + g.rows) * 256);
+  const w = g.cols * 64, h = g.rows * 64;
+  const q = new URLSearchParams({ bbox: [xmin, ymin, xmax, ymax].map(v => v.toFixed(2)).join(','), bboxSR: '3857', imageSR: '3857',
+    size: `${w},${h}`, format: 'png', renderingRule: JSON.stringify(SLOPE_RULE), f: 'image' });
+  for (let i = 0; i < 2; i++) {
+    if (i) await sleep(2000);
+    try {
+      const t = AbortSignal.timeout(45000);
+      const r = await fetch(`${SLOPE_URL}?${q}`, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, t]) : t });
+      if (!r.ok) continue;
+      const blob = await r.blob();
+      if (!/png/.test(blob.type)) continue;                          // ArcGIS errors come back as JSON
+      return await classifySlope(blob);
+    } catch (e) { if (signal?.aborted) throw e; }
+  }
+  return null;
+}
+async function classifySlope(blob) {
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+  const { width: w, height: h } = bmp;
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const ctx = cv.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0); bmp.close?.();
+  const px = ctx.getImageData(0, 0, w, h).data;
+  cv.width = 0; cv.height = 0;                                       // free the canvas memory now (iOS)
+  const n = w * h, rgb = new Uint8Array(n * 3), alpha = new Uint8Array(n);
+  let steep = 0;
+  for (let k = 0; k < n; k++) {
+    const v = px[k * 4], cls = px[k * 4 + 3] < 128 ? 0 : v > 150 ? 2 : v > 50 ? 1 : 0;
+    if (!cls) continue;
+    const c = SLOPE_COL[cls];
+    rgb[k * 3] = c[0]; rgb[k * 3 + 1] = c[1]; rgb[k * 3 + 2] = c[2]; alpha[k] = c[3]; steep++;
+  }
+  return { w, h, steep: steep / n, rgb: await deflate(rgb), alpha: await deflate(alpha) };
+}
 
 // Starts every source now; the returned function waits (at most ms) and assembles what has arrived.
 function startOverlays(bounds) {
   const { n, s, w, e } = bounds;
   const bb = [w, s, e, n].map(v => v.toFixed(5)).join(',');        // fixed → same URL per fire → worker cache hits
-  const srcs = ['nhd', 'roads', 'sec', 'pri', 'rail', 'osm'];
+  const srcs = ['nhd', 'roads', 'sec', 'pri', 'rail', 'gnis', 'osm'];
   const res = srcs.map(() => null);                                  // null = still waiting
   const ps = srcs.map((s, k) => getLayer(s, bb).then(
     value => { res[k] = { status: 'fulfilled', value }; }, () => { res[k] = { status: 'rejected' }; }));
@@ -171,19 +235,110 @@ function startOverlays(bounds) {
 function assembleOverlays(srcs, res) {
   const ok = k => { const r = res[srcs.indexOf(k)]; return r?.status === 'fulfilled' ? r.value : null; };
   const osmWays = (ok('osm')?.elements || []).filter(x => x.type === 'way' && x.geometry);
-  const osmBy = test => osmWays.filter(x => test(x.tags || {})).map(x => x.geometry.map(p => [p.lon, p.lat]));
+  const osmBy = test => {
+    const ws = osmWays.filter(x => test(x.tags || {}));
+    return { lines: ws.map(x => x.geometry.map(p => [p.lon, p.lat])), names: ws.map(x => String(x.tags?.name || '').trim()) };
+  };
   const out = [
-    { name: 'Streams (USGS)',      lines: linesOf(ok('nhd')),  style: { rgb: [0.1, 0.45, 0.9], w: 2.6 } },
-    { name: 'Railroads (Census)',  lines: linesOf(ok('rail')), style: { rgb: [0.15, 0.15, 0.15], w: 2.8, dash: [8, 6] } },
-    { name: 'Roads (Census)',      lines: linesOf(ok('roads')), style: { rgb: [0.85, 0.2, 0.05], w: 3.2, halo: 6 } },
-    { name: 'Highways (Census)',   lines: [...linesOf(ok('sec')), ...linesOf(ok('pri'))], style: { rgb: [0.75, 0, 0], w: 6, halo: 9.2 } },
-    { name: 'Service roads (OSM)', lines: osmBy(t => t.highway === 'service'), style: { rgb: [0.95, 0.55, 0], w: 2.4, halo: 4.8 } },
-    { name: 'Dirt tracks (OSM)',   lines: osmBy(t => t.highway === 'track'),   style: { rgb: [0.45, 0.25, 0.05], w: 3.6, dash: [10, 6], halo: 6.4 } },
-    { name: 'Trails/paths (OSM)',  lines: osmBy(t => t.highway !== 'track' && t.highway !== 'service'), style: { rgb: [0.5, 0, 0.75], w: 2.6, dash: [3, 5], halo: 5.2 } },
+    { name: 'Streams (USGS)',      ...featsOf(ok('nhd'), 'gnis_name'), style: { rgb: [0.1, 0.45, 0.9], w: 2.6 } },
+    { name: 'Railroads (Census)',  ...featsOf(ok('rail'), 'NAME'), style: { rgb: [0.15, 0.15, 0.15], w: 2.8, dash: [8, 6] } },
+    { name: 'Roads (Census)',      ...featsOf(ok('roads'), 'NAME'), style: { rgb: [0.85, 0.2, 0.05], w: 3.2, halo: 6 } },
+    { name: 'Highways (Census)',   ...joinFeats(featsOf(ok('sec'), 'NAME'), featsOf(ok('pri'), 'NAME')), style: { rgb: [0.75, 0, 0], w: 6, halo: 9.2 } },
+    { name: 'Service roads (OSM)', ...osmBy(t => t.highway === 'service'), style: { rgb: [0.95, 0.55, 0], w: 2.4, halo: 4.8 } },
+    { name: 'Dirt tracks (OSM)',   ...osmBy(t => t.highway === 'track'),   style: { rgb: [0.45, 0.25, 0.05], w: 3.6, dash: [10, 6], halo: 6.4 } },
+    { name: 'Trails/paths (OSM)',  ...osmBy(t => t.highway !== 'track' && t.highway !== 'service'), style: { rgb: [0.5, 0, 0.75], w: 2.6, dash: [3, 5], halo: 5.2 } },
   ].filter(l => l.lines.length);
-  out.failed = [['streams', 'nhd'], ['roads', 'roads'], ['highways', 'sec'], ['tracks/trails', 'osm']]
+  // Named landforms (GNIS). Several points for one name (e.g. a holler's mouth + head) → label the middle.
+  out.places = (ok('gnis')?.features || []).map(f => {
+    const g = f.geometry, pts = g?.type === 'MultiPoint' ? g.coordinates : g?.type === 'Point' ? [g.coordinates] : [];
+    const name = String(f.properties?.gaz_name || '').trim();
+    if (!pts.length || !name) return null;
+    return { name, cls: f.properties?.gaz_featureclass || '', at: [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length] };
+  }).filter(Boolean);
+  out.failed = [['streams', 'nhd'], ['roads', 'roads'], ['highways', 'sec'], ['tracks/trails', 'osm'], ['place names', 'gnis']]
     .filter(([, k]) => res[srcs.indexOf(k)]?.status !== 'fulfilled').map(([label]) => label);
   return out;
+}
+
+// ── Labels ──
+const textW = (t, sz) => ascii(t).length * sz * 0.58;                // Helvetica-Bold average width
+// Position along a polyline (page points)
+function pointAt(pts, d) {
+  for (let j = 1; j < pts.length; j++) {
+    const L = Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
+    if (d <= L || j === pts.length - 1) {
+      const t = L ? Math.min(1, Math.max(0, d / L)) : 0;
+      return [pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * t, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * t];
+    }
+    d -= L;
+  }
+  return pts[0];
+}
+// Stream names along their lines: up to 4 per name, ≥ ~3 mi apart, never on top of another label
+function streamLabels(lay, toPt, keepOut, sz) {
+  const by = new Map();
+  lay.lines.forEach((ln, k) => {
+    const nm = lay.names[k]; if (!nm || ln.length < 2) return;
+    const pts = ln.map(toPt); let L = 0;
+    for (let j = 1; j < pts.length; j++) L += Math.hypot(pts[j][0] - pts[j - 1][0], pts[j][1] - pts[j - 1][1]);
+    if (!by.has(nm)) by.set(nm, []);
+    by.get(nm).push({ pts, L });
+  });
+  const longest = segs => segs.reduce((a, x) => Math.max(a, x.L), 0);
+  const placed = [];
+  for (const [nm, segs] of [...by].sort((a, b) => longest(b[1]) - longest(a[1]))) {   // big creeks get first pick
+    const w = textW(nm, sz), mine = [];
+    for (const sg of segs.sort((a, b) => b.L - a.L)) {
+      if (sg.L < w * 1.15 || mine.length >= 4) break;
+      const at = pointAt(sg.pts, sg.L / 2), p1 = pointAt(sg.pts, (sg.L - w) / 2), p2 = pointAt(sg.pts, (sg.L + w) / 2);
+      if (keepOut(at, w)) continue;
+      if (mine.some(m => Math.hypot(m.x - at[0], m.y - at[1]) < 2600)) continue;
+      if (placed.some(m => Math.hypot(m.x - at[0], m.y - at[1]) < (m.w + w) / 2 * 0.6 + sz)) continue;
+      let a = Math.atan2(p2[1] - p1[1], p2[0] - p1[0]);
+      if (a > Math.PI / 2) a -= Math.PI;
+      if (a < -Math.PI / 2) a += Math.PI;                             // never upside down
+      const lb = { x: at[0], y: at[1], a, text: nm, w, off: sz * 0.75 };   // sits just above the line
+      mine.push(lb); placed.push(lb);
+    }
+  }
+  return placed;
+}
+// One label: white outline, then the color. a = angle (radians), off = shift "up" from the anchor.
+function labelOps(lb, font, sz, rgb) {
+  const t = pdfStr(lb.text), cs = Math.cos(lb.a || 0), sn = Math.sin(lb.a || 0), w = textW(lb.text, sz);
+  const ax = lb.x - sn * (lb.off || 0), ay = lb.y + cs * (lb.off || 0);
+  const dx = lb.left ? 0 : w / 2;                                    // left = text starts at the anchor
+  const ox = ax - cs * dx + sn * sz * 0.35, oy = ay - sn * dx - cs * sz * 0.35;
+  const tm = `${cs.toFixed(4)} ${sn.toFixed(4)} ${(-sn).toFixed(4)} ${cs.toFixed(4)} ${ox.toFixed(1)} ${oy.toFixed(1)} Tm`;
+  return `BT /${font} ${sz} Tf ${tm} 1 Tr 1 1 1 RG ${(sz * 0.24).toFixed(1)} w ${t} Tj ET\n` +
+         `BT /${font} ${sz} Tf ${tm} 0 Tr ${rgb.join(' ')} rg ${t} Tj ET\n`;
+}
+
+// ── KML of the vector layers (Avenza imports it into the fire's map as real features) ──
+const xmlEsc = t => String(t).replace(/[<>&'"]/g, ch => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' }[ch]));
+const kmlCol = rgb => 'ff' + rgb.slice().reverse().map(v => Math.round(v * 255).toString(16).padStart(2, '0')).join('');
+const kmlCoords = line => line.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join(' ');
+function makeKml(fire, overlays, circle) {
+  const styles = overlays.map((l, i) =>
+    `<Style id="s${i}"><LineStyle><color>${kmlCol(l.style.rgb)}</color><width>${Math.max(2, Math.round(l.style.w * 0.8))}</width></LineStyle></Style>`);
+  const folders = overlays.map((l, i) => `<Folder><name>${xmlEsc(l.name)}</name>` + l.lines.map((ln, k) =>
+    `<Placemark>${l.names[k] ? `<name>${xmlEsc(l.names[k])}</name>` : ''}<styleUrl>#s${i}</styleUrl><LineString><coordinates>${kmlCoords(ln)}</coordinates></LineString></Placemark>`).join('') + '</Folder>');
+  const places = (overlays.places || []).map(p =>
+    `<Placemark><name>${xmlEsc(p.name)}</name><description>${xmlEsc(p.cls)} (USGS name)</description><styleUrl>#pl</styleUrl><Point><coordinates>${p.at[0].toFixed(5)},${p.at[1].toFixed(5)}</coordinates></Point></Placemark>`).join('');
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${xmlEsc(`${fire.name} #${fire.number} - layers`)}</name>
+<description>EKY Fire Radar. Roads: Census TIGER. Tracks/trails: OpenStreetMap contributors. Streams and names: USGS.</description>
+${styles.join('\n')}
+<Style id="kdf"><LineStyle><color>${kmlCol([0.85, 0, 0])}</color><width>4</width></LineStyle></Style>
+<Style id="pl"><IconStyle><color>ff00468c</color><scale>0.8</scale></IconStyle><LabelStyle><color>ff00468c</color></LabelStyle></Style>
+<Folder><name>KDF blurred area (fire is inside)</name>
+<Placemark><name>KDF blurred area - fire is somewhere inside</name><styleUrl>#kdf</styleUrl><LineString><coordinates>${kmlCoords(circle)}</coordinates></LineString></Placemark>
+<Placemark><name>KDF circle center (NOT the fire)</name><Point><coordinates>${fire.lon.toFixed(5)},${fire.lat.toFixed(5)}</coordinates></Point></Placemark>
+</Folder>
+${places ? `<Folder><name>Place names (USGS)</name>${places}</Folder>` : ''}
+${folders.join('\n')}
+</Document></kml>
+`;
 }
 
 // ── PDF writer ──
@@ -194,7 +349,19 @@ async function deflate(bytes) {
 const ascii = t => String(t ?? '').replace(/[^\x20-\x7E]/g, '?');
 const pdfStr = t => '(' + ascii(t).replace(/[()\\]/g, '\\$&') + ')';
 
-function makePdf(g, tiles, overlays, fire) {
+function kdfCircle(fire) {
+  const R = fire.radius || 5000, circle = [];
+  for (let k = 0; k <= 96; k++) {
+    const a = k / 96 * 2 * Math.PI;
+    circle.push([fire.lon + R * Math.cos(a) / (111320 * Math.cos(fire.lat * Math.PI / 180)), fire.lat + R * Math.sin(a) / 110574]);
+  }
+  return circle;
+}
+
+const STREAM_SZ = 17, PLACE_SZ = 20;
+const STREAM_RGB = [0.05, 0.3, 0.75], PLACE_RGB = [0.45, 0.22, 0];
+
+function makePdf(g, tiles, overlays, fire, slope) {
   const PW = g.cols * 256, PH = g.rows * 256;                      // 1 pt per tile pixel
   const x0 = g.tx0 * 256, y0 = g.ty0 * 256;
   const toPt = ([lon, lat]) => [lonToX(lon, g.W) - x0, PH - (latToY(lat, g.W) - y0)];
@@ -202,13 +369,25 @@ function makePdf(g, tiles, overlays, fire) {
   const f8 = v => v.toFixed(8);
 
   // Extra layer: KDF's blurred circle + its center
-  const R = fire.radius || 5000, circle = [];
-  for (let k = 0; k <= 96; k++) {
-    const a = k / 96 * 2 * Math.PI;
-    circle.push([fire.lon + R * Math.cos(a) / (111320 * Math.cos(fire.lat * Math.PI / 180)), fire.lat + R * Math.sin(a) / 110574]);
-  }
+  const circle = kdfCircle(fire);
   const layers = [...overlays, { name: 'KDF blurred area (fire is inside)', lines: [circle], style: { rgb: [0.85, 0, 0], w: 5, dash: [18, 10], halo: 9 }, center: true }];
-  const layerNames = ['USGS Topo', ...layers.map(l => l.name)];
+
+  // Names: keep them off the legend box (top-left) and the page edge
+  const legendH = 24 + 3 * 34 + (layers.length + 4) * 26 + 30;
+  const keepOut = ([x, y], w) => x < 40 + w / 2 || y < 40 || x > PW - 40 - w / 2 || y > PH - 40 ||
+    (x - w / 2 < 12 + 900 + 20 && y > PH - 12 - legendH - 30);
+  const streamLay = overlays.find(l => l.name.startsWith('Streams'));
+  const sLabels = streamLay ? streamLabels(streamLay, toPt, keepOut, STREAM_SZ) : [];
+  const pLabels = (overlays.places || []).map(p => {
+    const [x, y] = toPt(p.at), mark = p.cls !== 'Valley';             // hollers: name only; knobs/gaps/ridges: a mark + name
+    return { x: mark ? x + 12 : x, y, text: p.name, w: textW(p.name, PLACE_SZ), mark, px: x, py: y, left: mark, cls: p.cls };
+  }).filter(l => !keepOut([l.left ? l.x + l.w / 2 : l.x, l.y], l.w));
+  const labelLayers = [
+    ...(sLabels.length ? [{ name: 'Stream names (USGS)', labels: sLabels, font: 'F3', sz: STREAM_SZ, rgb: STREAM_RGB }] : []),
+    ...(pLabels.length ? [{ name: 'Hollers, knobs, gaps (USGS names)', labels: pLabels, font: 'F2', sz: PLACE_SZ, rgb: PLACE_RGB }] : []),
+  ];
+  const layerNames = ['USGS Topo', ...(slope ? ['Steep ground (USGS 3DEP)'] : []), ...layers.map(l => l.name), ...labelLayers.map(l => l.name)];
+  let oc = 1;                                                        // next optional-content layer number
 
   let c = '/OC /L0 BDC\n';
   tiles.forEach((t, i) => {
@@ -216,7 +395,8 @@ function makePdf(g, tiles, overlays, fire) {
     c += t.bytes ? `q 256 0 0 256 ${X} ${Y} cm /T${i} Do Q\n` : `q 0.9 0.9 0.9 rg ${X} ${Y} 256 256 re f Q\n`;
   });
   c += 'EMC\n1 J 1 j\n';
-  layers.forEach((l, i) => {
+  if (slope) c += `/OC /L${oc++} BDC q ${PW} 0 0 ${PH} 0 0 cm /SL Do Q EMC\n`;
+  layers.forEach(l => {
     const paths = l.lines.map(line => {
       let d = '', last = null;
       line.forEach((p, k) => {
@@ -227,13 +407,23 @@ function makePdf(g, tiles, overlays, fire) {
       return d;
     }).join('');
     const st = l.style;
-    c += `/OC /L${i + 1} BDC q\n`;
+    c += `/OC /L${oc++} BDC q\n`;
     if (st.halo) c += `1 1 1 RG ${st.halo} w [] 0 d\n${paths}S\n`;
     c += `${st.rgb.join(' ')} RG ${st.w} w [${(st.dash || []).join(' ')}] 0 d\n${paths}S\n`;
     if (l.center) {
       const [cx, cy] = toPt([fire.lon, fire.lat]);
       c += `[] 0 d 1 1 1 RG 8 w ${cx - 22} ${cy} m ${cx + 22} ${cy} l ${cx} ${cy - 22} m ${cx} ${cy + 22} l S\n` +
            `0.85 0 0 RG 4 w ${cx - 20} ${cy} m ${cx + 20} ${cy} l ${cx} ${cy - 20} m ${cx} ${cy + 20} l S\n`;
+    }
+    c += 'Q EMC\n';
+  });
+  labelLayers.forEach(l => {
+    c += `/OC /L${oc++} BDC q [] 0 d\n`;
+    for (const lb of l.labels) {
+      if (lb.mark) c += lb.cls === 'Summit'
+        ? `1 1 1 RG 2.5 w ${l.rgb.join(' ')} rg ${lb.px - 7} ${lb.py - 5} m ${lb.px + 7} ${lb.py - 5} l ${lb.px} ${lb.py + 7} l h B\n`
+        : `1 1 1 RG 2.5 w ${l.rgb.join(' ')} rg ${lb.px - 5} ${lb.py - 5} 10 10 re B\n`;
+      c += labelOps(lb, l.font, l.sz, l.rgb);
     }
     c += 'Q EMC\n';
   });
@@ -246,24 +436,33 @@ function makePdf(g, tiles, overlays, fire) {
     [`${ascii(fire.county || '')} County, KY  -  map built ${built}`, 16],
     [`Red dashed circle = KDF's blurred area. The fire is somewhere inside it, not at the cross.`, 16],
   ];
-  const lh = 26, bw = 900, bh = 24 + head.length * 34 + layers.length * lh + 30;
+  const legend = [...(slope ? [{ name: 'Steep: yellow 30-45 %, orange-red over 45 %', slopeKey: true }] : []), ...layers,
+    ...labelLayers.map(l => ({ name: l.name, sample: l }))];
+  const lh = 26, bw = 900, bh = 24 + head.length * 34 + legend.length * lh + 30;
   c += `q 1 1 1 rg 0.5 0.5 0.5 RG 1.5 w [] 0 d 12 ${PH - 12 - bh} ${bw} ${bh} re B\n`;
   let y = PH - 54;
   head.forEach(([t, sz, bold]) => { c += `BT /${bold ? 'F2' : 'F1'} ${sz} Tf ${bold ? '0.7 0 0' : '0 0 0'} rg 30 ${y} Td ${pdfStr(t)} Tj ET\n`; y -= 34; });
-  layers.forEach(l => {
-    const st = l.style;
-    if (st.halo) c += `1 1 1 RG ${st.halo} w [] 0 d 30 ${y + 6} m 90 ${y + 6} l S\n`;
-    c += `${st.rgb.join(' ')} RG ${st.w} w [${(st.dash || []).join(' ')}] 0 d 30 ${y + 6} m 90 ${y + 6} l S\n`;
+  legend.forEach(l => {
+    if (l.slopeKey) {                                                // swatches as they look over the topo
+      const [a, b] = [SLOPE_COL[1], SLOPE_COL[2]].map(k => k.slice(0, 3).map(v => (v / 255 * 0.45 + 0.55).toFixed(3)).join(' '));
+      c += `[] 0 d ${a} rg 30 ${y - 2} 28 16 re f ${b} rg 62 ${y - 2} 28 16 re f\n`;
+    } else if (l.sample) {
+      c += `[] 0 d BT /${l.sample.font} 15 Tf 1 Tr 1 1 1 RG 3 w 30 ${y} Td (Name) Tj ET BT /${l.sample.font} 15 Tf 0 Tr ${l.sample.rgb.join(' ')} rg 30 ${y} Td (Name) Tj ET\n`;
+    } else {
+      const st = l.style;
+      if (st.halo) c += `1 1 1 RG ${st.halo} w [] 0 d 30 ${y + 6} m 90 ${y + 6} l S\n`;
+      c += `${st.rgb.join(' ')} RG ${st.w} w [${(st.dash || []).join(' ')}] 0 d 30 ${y + 6} m 90 ${y + 6} l S\n`;
+    }
     c += `BT /F1 16 Tf 0 0 0 rg 104 ${y} Td ${pdfStr(l.name)} Tj ET\n`;
     y -= lh;
   });
-  c += `BT /F1 12 Tf 0.3 0.3 0.3 rg 30 ${y + 4} Td (Topo: USGS. Roads: Census TIGER. Tracks/trails: OpenStreetMap contributors. Streams: USGS NHD.) Tj ET Q\n`;
+  c += `BT /F1 12 Tf 0.3 0.3 0.3 rg 30 ${y + 4} Td (Topo, slope, streams, names: USGS. Roads: Census TIGER. Tracks/trails: OpenStreetMap contributors.) Tj ET Q\n`;
 
   return { c, PW, PH, layerNames, f8, bounds: { n, s, w, e } };
 }
 
-async function writePdf(g, tiles, overlays, fire) {
-  const { c, PW, PH, layerNames, f8, bounds: { n, s, w, e } } = makePdf(g, tiles, overlays, fire);
+async function writePdf(g, tiles, overlays, fire, slope) {
+  const { c, PW, PH, layerNames, f8, bounds: { n, s, w, e } } = makePdf(g, tiles, overlays, fire, slope);
   const cz = await deflate(new TextEncoder().encode(c));
   const wkt = 'GEOGCS["WGS 84",DATUM["WGS_1984",SPHEROID["WGS 84",6378137,298.257223563]],PRIMEM["Greenwich",0],UNIT["degree",0.0174532925199433]]';
 
@@ -273,12 +472,13 @@ async function writePdf(g, tiles, overlays, fire) {
   const refs = layerNames.map((_, i) => `${OCG0 + i} 0 R`).join(' ');
   let nextObj = IMG0;                                                // object numbers only for tiles that exist
   tiles.forEach(t => { t.obj = t.bytes ? nextObj++ : 0; });
-  const xobj = tiles.map((t, i) => t.bytes ? `/T${i} ${t.obj} 0 R` : '').join(' ');
+  const F3 = nextObj++, SL = slope ? nextObj++ : 0, SM = slope ? nextObj++ : 0;   // after the tiles
+  const xobj = tiles.map((t, i) => t.bytes ? `/T${i} ${t.obj} 0 R` : '').join(' ') + (slope ? ` /SL ${SL} 0 R` : '');
   const objs = [
     `<< /Type /Catalog /Pages 2 0 R /OCProperties << /OCGs [${refs}] /D << /Order [${refs}] /ON [${refs}] >> >> >>`,
     `<< /Type /Pages /Kids [3 0 R] /Count 1 >>`,
     `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Contents 4 0 R ` +
-      `/Resources << /XObject << ${xobj} >> /Font << /F1 6 0 R /F2 7 0 R >> /Properties << ${props} >> >> ` +
+      `/Resources << /XObject << ${xobj} >> /Font << /F1 6 0 R /F2 7 0 R /F3 ${F3} 0 R >> /Properties << ${props} >> >> ` +
       `/VP [<< /Type /Viewport /Name (Map) /BBox [0 0 ${PW} ${PH}] /Measure 5 0 R >>] >>`,
     { dict: `<< /Length ${cz.length} /Filter /FlateDecode >>`, data: cz },
     `<< /Type /Measure /Subtype /GEO /Bounds [0 0 0 1 1 1 1 0] /LPTS [0 0 0 1 1 1 1 0] ` +
@@ -290,6 +490,11 @@ async function writePdf(g, tiles, overlays, fire) {
     ...layerNames.map(nm => `<< /Type /OCG /Name ${pdfStr(nm)} >>`),
     ...tiles.filter(t => t.bytes).map(t =>
       ({ dict: `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${t.bytes.length} >>`, data: t.bytes })),
+    `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique /Encoding /WinAnsiEncoding >>`,
+    ...(slope ? [
+      { dict: `<< /Type /XObject /Subtype /Image /Width ${slope.w} /Height ${slope.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Interpolate true /SMask ${SM} 0 R /Filter /FlateDecode /Length ${slope.rgb.length} >>`, data: slope.rgb },
+      { dict: `<< /Type /XObject /Subtype /Image /Width ${slope.w} /Height ${slope.h} /ColorSpace /DeviceGray /BitsPerComponent 8 /Interpolate true /Filter /FlateDecode /Length ${slope.alpha.length} >>`, data: slope.alpha },
+    ] : []),
   ];
   const enc = new TextEncoder();
   const parts = [], offsets = []; let len = 0;
@@ -308,22 +513,26 @@ async function writePdf(g, tiles, overlays, fire) {
   return new Blob(parts, { type: 'application/pdf' });
 }
 
-export const mapFileName = fire =>
-  `${ascii(fire.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Fire'}-${ascii(fire.number)}.pdf`;
+export const mapFileName = (fire, ext = 'pdf') =>
+  `${ascii(fire.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Fire'}-${ascii(fire.number)}.${ext}`;
 
 // fire: { name, number, county, lat, lon, radius }  (lat/lon = KDF's blurred center)
-// onProgress({ stage, done, total })  →  { file, sizeMB, missing, failed:[layer labels], secs }
+// onProgress({ stage, done, total })  →  { file, kml, sizeMB, missing, failed:[layer labels], secs }
 export async function buildFireMap(fire, { onProgress = () => {}, signal } = {}) {
   const t0 = performance.now();
   const g = tileGrid(fire.lat, fire.lon);
   const overlaysWithin = startOverlays(g.bounds);                   // in parallel with tiles
+  const slopeP = fetchSlope(g, signal).catch(() => null);
   const tiles = await fetchTiles(g, (done, total, pass) => onProgress({ stage: pass || 'tiles', done, total }), signal);
   const missing = tiles.filter(t => !t.bytes).length;
   if (missing > tiles.length * 0.25) throw new Error(`USGS map server not answering (${missing}/${tiles.length} pieces missing)`);
   onProgress({ stage: 'overlays' });
   const overlays = await overlaysWithin(OVERLAY_WAIT_MS);
+  const slope = await Promise.race([slopeP, sleep(15000).then(() => null)]);   // usually long done by now
+  if (!slope) overlays.failed.push('slope shading');
   onProgress({ stage: 'pdf' });
-  const blob = await writePdf(g, tiles, overlays, fire);
+  const blob = await writePdf(g, tiles, overlays, fire, slope);
   const file = new File([blob], mapFileName(fire), { type: 'application/pdf' });
-  return { file, sizeMB: blob.size / 1048576, missing, failed: overlays.failed, secs: (performance.now() - t0) / 1000 };
+  const kml = new File([makeKml(fire, overlays, kdfCircle(fire))], mapFileName(fire, 'kml'), { type: 'application/vnd.google-earth.kml+xml' });
+  return { file, kml, sizeMB: blob.size / 1048576, missing, failed: overlays.failed, secs: (performance.now() - t0) / 1000 };
 }
