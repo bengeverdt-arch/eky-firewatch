@@ -7,7 +7,7 @@ import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
-import { savedMaps } from './mapbtn.js';
+import { savedMaps, syncMaps, buildingNow } from './mapbtn.js';
 
 // Crew response log state for the drawer's "✓ responded" control
 async function loadResponded() {
@@ -48,14 +48,26 @@ function restoreList() {
 // ── "✓ Maps on this phone: …" (top of the fire list) ──
 async function renderMaps() {
   const el = document.getElementById('kdfMaps');
-  const maps = await savedMaps();
+  const maps = await savedMaps(), building = buildingNow();
   if (kstate.savedMapCount !== maps.length) { kstate.savedMapCount = maps.length; renderHealth(); }
-  if (!maps.length) { el.hidden = true; return; }
+  if (!maps.length && !building) { el.hidden = true; return; }
   el.hidden = false;
-  el.innerHTML = '✓ MAPS ON THIS PHONE: ' + maps.map(m => {
+  el.innerHTML = (maps.length ? '✓ MAPS ON THIS PHONE: ' + maps.map(m => {
     const i = kstate.incidents.find(x => x.number === m.number);
     return i ? `<button class="kmap-link" data-n="${esc(i.number)}">${esc(i.name)}</button>` : `<span>#${esc(m.number)}</span>`;
-  }).join(' · ');
+  }).join(' · ') : '') +
+    (building ? `<span class="kmap-busy">${maps.length ? ' · ' : ''}⟳ building ${esc(building)} map…</span>` : '');
+}
+
+// Auto-build maps of nearby fires + clear old ones (js/kdf/mapbtn.js). Runs after each load,
+// and when you've moved 2+ mi (or first get a GPS fix) between loads.
+let autoAt = null;
+function autoMaps(force) {
+  const { lat, lon, source } = kstate.me;
+  if (!force && autoAt && autoAt.source === source && distMi(autoAt.lat, autoAt.lon, lat, lon) < 2) return;
+  autoAt = { lat, lon, source };
+  syncMaps({ incidents: kstate.incidents, me: kstate.me, fresh: !kstate.lastLoadError && !kstate.fromSaved && !!kstate.lastLoadOk })
+    .catch(() => {});
 }
 
 // ── Normalize one /kdf feature into what the UI uses ──
@@ -113,6 +125,7 @@ function relocate(lat, lon) {
   if (moved > 0.05 || Date.now() - lastRelocate.t > 10000) {
     lastRelocate = { lat, lon, t: Date.now() };
     render();
+    autoMaps(false);
   } else {
     withGeo();
     updateRoute();
@@ -202,6 +215,7 @@ async function load() {
   if (loadAgain) { loadAgain = false; return load(); }
   render();
   renderMaps();
+  autoMaps(true);
   const refreshDrawer = () => {
     if (!kstate.selected || !isOpen()) return;
     const i = kstate.incidents.find(x => x.number === kstate.selected);
@@ -282,6 +296,7 @@ function fallBack() {
   kstate.me = savedPin() || { ...DEFAULT_LOC };
   lastRelocate = { lat: null, lon: null, t: 0 }; // next GPS fix must re-render, even at the same spot
   drawMe(); render();
+  autoMaps(false);
 }
 
 async function toggleGps() {

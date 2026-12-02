@@ -4,11 +4,19 @@
 // maps/sw.js (scope /maps/ only) → OPEN MAP shows it in Safari's PDF viewer with the fire's name
 // → Share → Avenza.
 // Saved maps survive reloads. No service worker available → in-memory blob link.
+// Auto: with fresh data + a GPS/pin location, ongoing fires within AUTO_MI build by themselves
+// (nearest first, one at a time, only while this page is open — iPhone Safari can't run in the
+// background). A saved map is deleted KEEP_AFTER_H after its fire leaves KDF's list.
+// Per-phone off switch: kdf.html?automaps=off (…=on turns it back on).
 // Build state lives here, per fire, so the drawer's 2-minute refresh never wipes a build in progress.
 
-import { esc } from './util.js';
+import { esc, store as ls } from './util.js';
 
-const KEEP = 3;             // maps kept (~15 MB each) — oldest dropped
+const KEEP = 3;             // in-memory maps kept when phone storage isn't available
+const CAP = 12;             // saved maps max (~15 MB each ≈ 180 MB) — oldest dropped
+const KEEP_AFTER_H = 48;    // saved map deleted this long after its fire leaves KDF's list
+export const AUTO_MI = 30;  // ongoing fires this close (air miles) get a map built automatically
+const SEEN = 'fwMapSeen';   // localStorage: fire number → last time it was on KDF's list (ms)
 const MAPS = 'fire-maps';   // Cache Storage name, shared with maps/sw.js
 const builds = new Map();   // fire number → { state:'building'|'done'|'error', label, pct, href, file?, info, msg, prev }
 const checked = new Set();  // fire numbers already looked up in storage
@@ -62,9 +70,24 @@ async function savedEntries() {
 }
 async function dropEntry(c, e) { await c.delete(e.req); }
 
-async function trimSaved() {
+const seenGet = () => { try { return JSON.parse(ls.get(SEEN) || '{}') || {}; } catch { return {}; } };
+
+// listed = fire list from a FRESH load (never the saved copy — no signal must never delete maps).
+// Without it only the CAP applies.
+async function trimSaved(listed = null) {
   const c = await mapsCache();
-  for (const e of (await savedEntries()).slice(KEEP)) {
+  const all = await savedEntries();
+  const gone = new Set(all.slice(CAP));
+  if (listed) {
+    const now = Date.now(), seen = seenGet(), next = {};
+    const onList = new Set(listed.filter(i => i.inFeed).map(i => i.number));
+    for (const e of all) {
+      next[e.num] = onList.has(e.num) ? now : (seen[e.num] || +e.built);
+      if (now - next[e.num] > KEEP_AFTER_H * 36e5) gone.add(e);
+    }
+    ls.set(SEEN, JSON.stringify(next));
+  }
+  for (const e of gone) {
     await dropEntry(c, e);
     const b = builds.get(e.num);
     if (b?.state === 'done' && b.href === e.path) builds.delete(e.num);
@@ -109,7 +132,8 @@ function render(i) {
     h += `<button class="km-btn" id="kmBuild">🗺 BUILD MAP FOR AVENZA</button>
           <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names
             and KDF's circle · about 15 MB · takes 15–60 s.
-            Needs signal. Keep the screen on while it builds.</div>`;
+            Needs signal. Keep the screen on while it builds.
+            ${autoOn() ? `Ongoing fires within ${AUTO_MI} mi of you build by themselves while this page is open.` : ''}</div>`;
   }
   el.innerHTML = h;
   el.querySelector('#kmBuild')?.addEventListener('click', () => build(i));
@@ -132,7 +156,7 @@ async function store(i, file) {
   } catch { return null; }                                           // quota etc. → blob link still works this visit
 }
 
-async function build(i) {
+async function build(i, auto = false) {
   if (busy) return;
   const prev = builds.get(i.number);
   const b = { state: 'building', label: 'Starting…', pct: 1, prev: prev?.state === 'done' ? prev : null };
@@ -140,6 +164,7 @@ async function build(i) {
   builds.set(i.number, b);
   busy = i.name;
   render(i);
+  dispatchEvent(new Event('fw-maps-changed'));                       // "building … map" on the maps line
   let lock = null;
   try { lock = await navigator.wakeLock?.request('screen'); } catch { /* not supported / denied — fine */ }
   try {
@@ -161,7 +186,8 @@ async function build(i) {
     if (b.prev?.file) URL.revokeObjectURL(b.prev.href);
     Object.assign(b, { state: 'done', prev: null,
       href: path || URL.createObjectURL(r.file), file: path ? null : r.file,
-      info: `${path ? 'Saved on this phone' : 'Not saved — kept until you leave this page'} · built ${fmtWhen(new Date())} · ` +
+      info: `${auto ? `Built automatically (within ${AUTO_MI} mi of you) · ` : ''}` +
+            `${path ? 'Saved on this phone' : 'Not saved — kept until you leave this page'} · built ${fmtWhen(new Date())} · ` +
             `${r.sizeMB.toFixed(1)} MB · ${Math.round(r.secs)} s${notes.length ? ' · ' + notes.join(' · ') : ''}.` });
     // in-memory (blob) maps: keep only the newest KEEP
     const mem = [...builds.entries()].filter(([, x]) => x.state === 'done' && x.file);
@@ -180,7 +206,55 @@ async function build(i) {
   busy = null;
   render(i);
   if (current && current.number !== i.number) render(current);   // other card was showing "busy"
+  dispatchEvent(new Event('fw-maps-changed'));
 }
+
+// ── Auto-build + cleanup, called by app.js after each fire-list load and when you've moved ──
+// { incidents (with .dist from you), me: { source }, fresh: true only for a list just loaded over the network }
+export function autoOn() {
+  const q = new URLSearchParams(location.search).get('automaps');
+  if (q === 'off' || q === 'on') ls.set('fwAutoMaps', q);
+  return ls.get('fwAutoMaps') !== 'off';
+}
+const autoFails = new Map();   // fire number → { n, t } — retry a failed auto build after 10 min, 3 tries max
+let lastSync = null;
+export async function syncMaps(args) {
+  lastSync = args;
+  const { incidents, me, fresh } = args;
+  if (!fresh || navigator.onLine === false || !window.caches) return;
+  if (!(await mapsWorker())) return;
+  let saved;
+  try {
+    const before = (await savedEntries()).length;
+    await trimSaved(incidents);
+    saved = await savedEntries();
+    if (saved.length !== before) dispatchEvent(new Event('fw-maps-changed'));
+  } catch { return; }
+  if (busy || !autoOn() || document.hidden || saved.length >= CAP) return;
+  if (me.source !== 'gps' && me.source !== 'manual') return;       // London default isn't "you"
+  const have = new Set(saved.map(e => e.num)), now = Date.now();
+  const pick = incidents
+    .filter(i => i.ongoing && i.dist <= AUTO_MI && !have.has(i.number))
+    .filter(i => {
+      const s = builds.get(i.number)?.state;
+      if (s === 'building' || s === 'done') return false;
+      const f = autoFails.get(i.number);
+      return !f || (f.n < 3 && now - f.t > 10 * 60000);
+    })
+    .sort((a, b) => a.dist - b.dist)[0];
+  if (!pick) return;
+  await build(pick, true);
+  if (builds.get(pick.number)?.state !== 'done') {
+    const f = autoFails.get(pick.number);
+    autoFails.set(pick.number, { n: (f?.n || 0) + 1, t: Date.now() });
+    return;
+  }
+  autoFails.delete(pick.number);
+  if (lastSync) syncMaps(lastSync);                                 // next nearest fire (newest list/location)
+}
+
+// Name of the fire whose map is building right now, or null
+export const buildingNow = () => busy;
 
 async function share(i) {
   const b = builds.get(i.number);
