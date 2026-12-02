@@ -2,7 +2,9 @@
 // Tap → the phone builds a 9 mi topo + roads/trails/streams PDF around KDF's blurred circle
 // (js/prep/mapkit.js) → saved in Cache Storage at /maps/<Fire-Name>-<number>.pdf and served by
 // maps/sw.js (scope /maps/ only) → OPEN MAP shows it in Safari's PDF viewer with the fire's name
-// → Share → Avenza. Saved maps survive reloads. No service worker available → in-memory blob link.
+// → Share → Avenza. A KML of the same layers is saved beside it (/maps/<…>.kml) so Avenza can
+// import roads/tracks/streams/names as features you can hide and tap.
+// Saved maps survive reloads. No service worker available → in-memory blob link.
 // Build state lives here, per fire, so the drawer's 2-minute refresh never wipes a build in progress.
 
 import { esc } from './util.js';
@@ -44,25 +46,34 @@ function mapsWorker() {
 }
 const mapsCache = () => caches.open(MAPS);
 const numOf = path => (path.match(/-(\w+)\.pdf$/) || [])[1];
+const kmlOf = path => path.replace(/\.pdf$/, '.kml');
 
+// Saved maps (PDFs), newest first. kml = path of its layers file, if one was saved with it.
 async function savedEntries() {
   const c = await mapsCache();
+  const reqs = await c.keys(), paths = new Set(reqs.map(q => new URL(q.url).pathname));
   const out = [];
-  for (const req of await c.keys()) {
-    const r = await c.match(req);
+  for (const req of reqs) {
     const path = new URL(req.url).pathname;
-    out.push({ req, path, num: numOf(path), built: new Date(r.headers.get('X-Built') || 0), size: +r.headers.get('Content-Length') || 0 });
+    if (!path.endsWith('.pdf')) continue;
+    const r = await c.match(req);
+    out.push({ req, path, num: numOf(path), kml: paths.has(kmlOf(path)) ? kmlOf(path) : null,
+      built: new Date(r.headers.get('X-Built') || 0), size: +r.headers.get('Content-Length') || 0 });
   }
   return out.sort((a, b) => b.built - a.built);                       // newest first
 }
+async function dropEntry(c, e) { await c.delete(e.req); await c.delete(kmlOf(e.path)); }
 
 async function trimSaved() {
   const c = await mapsCache();
   for (const e of (await savedEntries()).slice(KEEP)) {
-    await c.delete(e.req);
+    await dropEntry(c, e);
     const b = builds.get(e.num);
     if (b?.state === 'done' && b.href === e.path) builds.delete(e.num);
   }
+  // Layers files whose map is gone
+  const pdfs = new Set((await c.keys()).map(q => new URL(q.url).pathname).filter(p => p.endsWith('.pdf')));
+  for (const q of await c.keys()) { const p = new URL(q.url).pathname; if (p.endsWith('.kml') && !pdfs.has(p.replace(/\.kml$/, '.pdf'))) await c.delete(q); }
 }
 
 // Card opened with no build in memory → maybe a map from earlier is still saved on the phone
@@ -71,7 +82,7 @@ async function restore(i) {
   if (!(await mapsWorker())) return;
   const e = (await savedEntries()).find(x => x.num === i.number);
   if (!e || builds.has(i.number)) return;
-  builds.set(i.number, { state: 'done', href: e.path,
+  builds.set(i.number, { state: 'done', href: e.path, kmlHref: e.kml,
     info: `Saved on this phone · built ${fmtWhen(e.built)} · ${(e.size / 1048576).toFixed(1)} MB.` });
   if (current) render(current);
 }
@@ -92,6 +103,10 @@ function render(i) {
             ${busy ? '' : '<button class="km-sec" id="kmBuild">Rebuild</button>'}
           </div>
           <div class="km-note">${esc(b.info)} <a class="km-alt" href="${esc(b.href)}">Map didn't open? Tap here.</a></div>
+          ${b.kmlHref ? `<a class="km-btn km-kml" href="${esc(b.kmlHref)}" ${b.kmlFile ? `download="${esc(b.kmlFile.name)}"` : 'target="_blank"'}>LAYERS FILE (KML) → Avenza</a>
+          <div class="km-note">Optional, after the map is in Avenza: open this → Share → Avenza → pick this fire's map.
+            Roads, tracks, trails, streams and names come in as layers you can hide, show and tap.</div>`
+          : '<div class="km-note">Rebuild to also get the layers file (KML) for Avenza.</div>'}
           ${busy ? busyNote() : ''}`;
   } else if (busy) {
     h += busyNote();
@@ -107,15 +122,18 @@ function render(i) {
   el.querySelector('#kmShare')?.addEventListener('click', () => share(i));
 }
 
-// Save the PDF where maps/sw.js serves it. Returns its /maps/ path, or null (→ blob fallback).
-async function store(i, file) {
+// Save the PDF (+ its KML) where maps/sw.js serves them. Returns the PDF's /maps/ path, or null (→ blob fallback).
+async function store(i, file, kml) {
   if (!(await mapsWorker())) return null;
   try {
     const c = await mapsCache();
-    for (const e of await savedEntries()) if (e.num === i.number) await c.delete(e.req);   // older copy of this fire
-    const path = `/maps/${file.name}`;
+    for (const e of await savedEntries()) if (e.num === i.number) await dropEntry(c, e);   // older copy of this fire
+    const path = `/maps/${file.name}`, built = new Date().toISOString();
+    if (kml) await c.put(`/maps/${kml.name}`, new Response(kml, { headers: {
+      'Content-Type': 'application/vnd.google-earth.kml+xml', 'Content-Length': String(kml.size),
+      'Content-Disposition': `attachment; filename="${kml.name}"`, 'X-Built': built } }));
     await c.put(path, new Response(file, { headers: {
-      'Content-Type': 'application/pdf', 'Content-Length': String(file.size), 'X-Built': new Date().toISOString() } }));
+      'Content-Type': 'application/pdf', 'Content-Length': String(file.size), 'X-Built': built } }));
     navigator.storage?.persist?.().catch(() => {});
     await trimSaved();
     dispatchEvent(new Event('fw-maps-changed'));                     // "Maps on this phone" line
@@ -144,18 +162,22 @@ async function build(i) {
           render(i);
         } });
     b.label = 'Saving…'; render(i);
-    const path = await store(i, r.file);
+    const path = await store(i, r.file, r.kml);
     const notes = [];
     if (r.missing) notes.push(`${r.missing} topo pieces missing (grey squares)`);
     if (r.failed.length) notes.push(`no ${r.failed.join(', ')} — source didn't answer, try Rebuild later`);
     if (b.prev?.file) URL.revokeObjectURL(b.prev.href);
+    if (b.prev?.kmlFile) URL.revokeObjectURL(b.prev.kmlHref);
     Object.assign(b, { state: 'done', prev: null,
       href: path || URL.createObjectURL(r.file), file: path ? null : r.file,
+      kmlHref: path ? kmlOf(path) : URL.createObjectURL(r.kml), kmlFile: path ? null : r.kml,
       info: `${path ? 'Saved on this phone' : 'Not saved — kept until you leave this page'} · built ${fmtWhen(new Date())} · ` +
             `${r.sizeMB.toFixed(1)} MB · ${Math.round(r.secs)} s${notes.length ? ' · ' + notes.join(' · ') : ''}.` });
     // in-memory (blob) maps: keep only the newest KEEP
     const mem = [...builds.entries()].filter(([, x]) => x.state === 'done' && x.file);
-    for (const [num, x] of mem.slice(0, Math.max(0, mem.length - KEEP))) { URL.revokeObjectURL(x.href); builds.delete(num); }
+    for (const [num, x] of mem.slice(0, Math.max(0, mem.length - KEEP))) {
+      URL.revokeObjectURL(x.href); if (x.kmlFile) URL.revokeObjectURL(x.kmlHref); builds.delete(num);
+    }
   } catch (e) {
     const msg = e.message || String(e);
     if (b.prev) {                                                   // failed rebuild → keep the map we had
