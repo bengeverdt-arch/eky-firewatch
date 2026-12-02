@@ -1,13 +1,15 @@
 // ── EKY Fire Radar offline helper (service worker, scope "/") ──
-// Opt-in for now: only registered on phones that opened the site with ?offline=on (js/offline.js).
+// On for everyone (js/offline.js ON_BY_DEFAULT). A phone can opt out with ?offline=off.
 //
 // What it does:
-//   • Page loads (navigations): network first, 3 s → stored copy if no answer.
+//   • Page loads (navigations): network first, 3 s → stored copy if no answer. A late network answer
+//     is NOT stored (its new HTML would sit beside old stored files).
 //   • The page's files (CSS, JS, images) follow the page — all-or-nothing, so new and old code never mix:
 //       page came from the network → files from the network (stored copy only on a real network error)
 //       page came from storage      → files from storage first (network only if not stored)
 //     Every good network answer refreshes the stored copy, so updates arrive on the next visit with signal.
-//   • Worker /kdf/incident (fire history): network first (6 s) → stored copy, marked x-fw-saved: 1.
+//   • Worker /kdf/incident (fire history): network → stored copy only on a real network error
+//     (marked x-fw-saved: 1). Newest 30 kept.
 //   • The Weather page (/) is never served from storage — without signal it gets a "use FIRES" page.
 //   • Everything else (the live /kdf list, weather data, map tiles, other sites): untouched.
 //     The fire list is saved by the page itself (js/kdf/app.js), so it knows how old it is.
@@ -51,10 +53,10 @@ const timeout = ms => new Promise((_, rej) => setTimeout(() => rej(new Error('ti
 const storable = r => r.ok && r.type !== 'opaqueredirect' && !r.redirected;
 
 // Pages answered from storage: client id → time. Files for those clients come from storage first.
-// (Fallback: a page served from storage in the last 20 s, for browsers without resultingClientId.)
+// (Browsers without resultingClientId just use the network-error fallback in file().)
 const fromStore = new Map();
-let lastStoredNav = 0;
-const servedFromStore = e => fromStore.has(e.clientId) || (!fromStore.size && Date.now() - lastStoredNav < 20000);
+const servedFromStore = e => fromStore.has(e.clientId);
+const HISTORY_KEEP = 30;
 
 function savedCopy(r) {
   const h = new Headers(r.headers); h.set('x-fw-saved', '1');
@@ -64,17 +66,19 @@ function savedCopy(r) {
 async function navigate(e, url) {
   const cache = await caches.open(VERSION);
   const key = pageKey(url);
-  const net = fetch(e.request).then(r => { if (storable(r)) cache.put(key, r.clone()).catch(() => {}); return r; });
+  let late = false;                                           // answered from storage → don't store this one
+  const net = fetch(e.request).then(r => { if (!late && storable(r)) cache.put(key, r.clone()).catch(() => {}); return r; });
   net.catch(() => {});
   try {
     return await Promise.race([net, timeout(3000)]);
   } catch {
+    late = true;
     const hit = key === '/' ? null : await cache.match(key);   // Weather page never from storage
     if (hit) {
-      lastStoredNav = Date.now();
       if (e.resultingClientId) { fromStore.set(e.resultingClientId, Date.now()); if (fromStore.size > 20) fromStore.delete(fromStore.keys().next().value); }
       return hit;
     }
+    late = false;                                             // nothing stored → the network answer is the page
     return net.catch(() => offlinePage(key));
   }
 }
@@ -99,13 +103,19 @@ async function file(e, url) {
 
 async function history(e) {
   const cache = await caches.open(VERSION);
-  const net = fetch(e.request).then(r => { if (r.ok) cache.put(e.request.url, r.clone()).catch(() => {}); return r; });
-  net.catch(() => {});
-  try { return await Promise.race([net, timeout(6000)]); }
-  catch {
+  try {
+    const r = await fetch(e.request);                         // no timer: slow signal still gets fresh history
+    if (r.ok) e.waitUntil(cache.put(e.request.url, r.clone()).then(() => trimHistory(cache)).catch(() => {}));
+    return r;
+  } catch (err) {
     const hit = await cache.match(e.request.url);
-    return hit ? savedCopy(hit) : net;
+    if (hit) return savedCopy(hit);
+    throw err;
   }
+}
+async function trimHistory(cache) {
+  const keys = (await cache.keys()).filter(k => k.url.startsWith(WORKER + '/kdf/incident'));
+  for (const k of keys.slice(0, Math.max(0, keys.length - HISTORY_KEEP))) await cache.delete(k);   // oldest first
 }
 
 function offlinePage(key) {
