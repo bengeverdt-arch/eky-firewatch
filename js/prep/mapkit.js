@@ -2,7 +2,8 @@
 // Built on the phone at tap time:
 //   USGS Topo tiles (public domain, JPEG) → embedded as-is, one PDF image per tile (no canvas →
 //   no iOS canvas-size cap, no re-compression) + roads/trails/streams as vector lines + KDF's
-//   blurred circle + steep-slope shading (USGS 3DEP) + place and stream names (USGS GNIS / NHD).
+//   blurred circle + steep-slope shading (worked out on the phone from AWS Terrain Tiles = USGS 3DEP
+//   elevation) + place and stream names (USGS GNIS / NHD).
 //   Georeferenced with ISO 32000 /Measure /GEO (WGS84 corners).
 //   Same build also writes a KML of the vector layers (Avenza flattens PDF layers; KML imports
 //   as features you can hide/show and tap).
@@ -92,11 +93,12 @@ const ARC_SRC = {
   rail:  ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/9', 'NAME'],
 };
 const GNIS = 'https://carto.nationalmap.gov/arcgis/rest/services/geonames/MapServer/5';   // Landforms: valleys, summits, gaps, ridges…
-const SLOPE_URL = 'https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage';
-// 30 % = 16.70°, 45 % = 24.23°. Classes come back as 0 / 100 / 200 (spaced out so no color step can blur them).
-const SLOPE_RULE = { rasterFunction: 'Remap', outputPixelType: 'U8', rasterFunctionArguments: {
-  InputRanges: [0, 16.70, 16.70, 24.23, 24.23, 90], OutputValues: [0, 100, 200], Raster: { rasterFunction: 'Slope Degrees' } } };
-const SLOPE_COL = [null, [255, 215, 0, 82], [235, 70, 0, 82]];    // r g b alpha(0-255): 30–45 % yellow, >45 % orange-red
+// Elevation: AWS Terrain Tiles ("terrarium" PNG, open data, CORS *; US = USGS 3DEP). z13 ≈ 15 m pixels —
+// checked 2026-12-02 against USGS's own server-side slope: >45 % share 44.6 vs 44.7 %.
+// (USGS's ImageServer slope took 90 s / 504'd for a 9 mi box → not usable from a phone.)
+const DEM_Z = 13;
+const DEM_URL = (z, x, y) => `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${z}/${x}/${y}.png`;
+const SLOPE_COL = [null, [255, 225, 0, 38], [225, 60, 0, 52]];    // r g b alpha(0-255): 30–45 % faint yellow, >45 % light orange-red (EKY: ~45 % of ground is >45 %)
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter'];
@@ -174,43 +176,62 @@ const featsOf = (gj, prop) => {
 };
 const joinFeats = (...fs) => ({ lines: fs.flatMap(f => f.lines), names: fs.flatMap(f => f.names) });
 
-// Steep-slope shading: one image over the whole page, same Web-Mercator box as the tile grid
-// (page is linear in Mercator → exact fit). 1 slope pixel = 4 page points (~7.6 m on the ground).
+// Steep-slope shading: one image over the whole page, on the same Web-Mercator grid as the topo
+// tiles (z13 pixel = 8 × 8 page points). Slope = Horn's method on the elevation, in percent.
 async function fetchSlope(g, signal) {
-  const m = px => px / g.W * 2 * MERC_HALF;
-  const xmin = m(g.tx0 * 256) - MERC_HALF, xmax = m((g.tx0 + g.cols) * 256) - MERC_HALF;
-  const ymax = MERC_HALF - m(g.ty0 * 256), ymin = MERC_HALF - m((g.ty0 + g.rows) * 256);
-  const w = g.cols * 64, h = g.rows * 64;
-  const q = new URLSearchParams({ bbox: [xmin, ymin, xmax, ymax].map(v => v.toFixed(2)).join(','), bboxSR: '3857', imageSR: '3857',
-    size: `${w},${h}`, format: 'png', renderingRule: JSON.stringify(SLOPE_RULE), f: 'image' });
-  for (let i = 0; i < 2; i++) {
-    if (i) await sleep(2000);
-    try {
-      const t = AbortSignal.timeout(45000);
-      const r = await fetch(`${SLOPE_URL}?${q}`, { signal: signal && AbortSignal.any ? AbortSignal.any([signal, t]) : t });
-      if (!r.ok) continue;
-      const blob = await r.blob();
-      if (!/png/.test(blob.type)) continue;                          // ArcGIS errors come back as JSON
-      return await classifySlope(blob);
-    } catch (e) { if (signal?.aborted) throw e; }
-  }
-  return null;
-}
-async function classifySlope(blob) {
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
-  const { width: w, height: h } = bmp;
-  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const sh = g.z - DEM_Z, k = 2 ** sh;                               // z16 → z13: 8 topo px per DEM px
+  const X0 = g.tx0 >> sh, X1 = (g.tx0 + g.cols - 1) >> sh, Y0 = g.ty0 >> sh, Y1 = (g.ty0 + g.rows - 1) >> sh;
+  const MW = (X1 - X0 + 1) * 256, MH = (Y1 - Y0 + 1) * 256;
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(MW, MH) : Object.assign(document.createElement('canvas'), { width: MW, height: MH });
   const ctx = cv.getContext('2d', { willReadFrequently: true });
-  ctx.drawImage(bmp, 0, 0); bmp.close?.();
-  const px = ctx.getImageData(0, 0, w, h).data;
+  const jobs = [];
+  for (let y = Y0; y <= Y1; y++) for (let x = X0; x <= X1; x++) jobs.push({ x, y });
+  let next = 0, bad = 0;
+  await Promise.all(Array.from({ length: 6 }, async () => {
+    while (next < jobs.length) {
+      const j = jobs[next++];
+      let ok = false;
+      for (let i = 0; i < 3 && !ok; i++) {
+        if (i) await sleep(500 * i);
+        try {
+          const r = await fetch(DEM_URL(DEM_Z, j.x, j.y), { mode: 'cors', signal: signal || AbortSignal.timeout(30000) });
+          if (!r.ok) continue;
+          const bmp = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+          ctx.drawImage(bmp, (j.x - X0) * 256, (j.y - Y0) * 256); bmp.close?.();
+          ok = true;
+        } catch (e) { if (signal?.aborted) throw e; }
+      }
+      if (!ok) bad++;
+    }
+  }));
+  if (bad) return null;                                              // a hole would read as flat ground — skip the layer
+  const px = ctx.getImageData(0, 0, MW, MH).data;
   cv.width = 0; cv.height = 0;                                       // free the canvas memory now (iOS)
+  const elev = new Float32Array(MW * MH);
+  for (let i = 0; i < elev.length; i++) elev[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768;
+
+  // Output = exactly the page's box: topo px (tx0*256 …) / k
+  const w = g.cols * 256 / k, h = g.rows * 256 / k;
+  const ox = g.tx0 * 256 / k - X0 * 256, oy = g.ty0 * 256 / k - Y0 * 256;
+  const W13 = 256 * 2 ** DEM_Z, mPerDeg = 2 * Math.PI * 6378137 / W13;
+  const E = (x, y) => elev[Math.min(MH - 1, Math.max(0, y)) * MW + Math.min(MW - 1, Math.max(0, x))];
   const n = w * h, rgb = new Uint8Array(n * 3), alpha = new Uint8Array(n);
   let steep = 0;
-  for (let k = 0; k < n; k++) {
-    const v = px[k * 4], cls = px[k * 4 + 3] < 128 ? 0 : v > 150 ? 2 : v > 50 ? 1 : 0;
-    if (!cls) continue;
-    const c = SLOPE_COL[cls];
-    rgb[k * 3] = c[0]; rgb[k * 3 + 1] = c[1]; rgb[k * 3 + 2] = c[2]; alpha[k] = c[3]; steep++;
+  for (let yy = 0; yy < h; yy++) {
+    const my = oy + yy, gy = Y0 * 256 + my;                          // global z13 pixel row
+    const lat = Math.atan(Math.sinh(Math.PI * (1 - 2 * (gy + 0.5) / W13)));
+    const d8 = 8 * mPerDeg * Math.cos(lat);                          // ground size of one pixel × 8 (Horn)
+    for (let xx = 0; xx < w; xx++) {
+      const mx = ox + xx;
+      const a = E(mx - 1, my - 1), b = E(mx, my - 1), c = E(mx + 1, my - 1), d = E(mx - 1, my), f = E(mx + 1, my),
+            gg = E(mx - 1, my + 1), hh = E(mx, my + 1), ii = E(mx + 1, my + 1);
+      const dzdx = ((c + 2 * f + ii) - (a + 2 * d + gg)) / d8, dzdy = ((gg + 2 * hh + ii) - (a + 2 * b + c)) / d8;
+      const pct = Math.hypot(dzdx, dzdy) * 100;
+      const cls = pct >= 45 ? 2 : pct >= 30 ? 1 : 0;
+      if (!cls) continue;
+      const o = yy * w + xx, col = SLOPE_COL[cls];
+      rgb[o * 3] = col[0]; rgb[o * 3 + 1] = col[1]; rgb[o * 3 + 2] = col[2]; alpha[o] = col[3]; steep++;
+    }
   }
   return { w, h, steep: steep / n, rgb: await deflate(rgb), alpha: await deflate(alpha) };
 }
@@ -444,7 +465,7 @@ function makePdf(g, tiles, overlays, fire, slope) {
   head.forEach(([t, sz, bold]) => { c += `BT /${bold ? 'F2' : 'F1'} ${sz} Tf ${bold ? '0.7 0 0' : '0 0 0'} rg 30 ${y} Td ${pdfStr(t)} Tj ET\n`; y -= 34; });
   legend.forEach(l => {
     if (l.slopeKey) {                                                // swatches as they look over the topo
-      const [a, b] = [SLOPE_COL[1], SLOPE_COL[2]].map(k => k.slice(0, 3).map(v => (v / 255 * 0.45 + 0.55).toFixed(3)).join(' '));
+      const [a, b] = [SLOPE_COL[1], SLOPE_COL[2]].map(k => k.slice(0, 3).map(v => (1 - k[3] / 255 + v / 255 * k[3] / 255).toFixed(3)).join(' '));
       c += `[] 0 d ${a} rg 30 ${y - 2} 28 16 re f ${b} rg 62 ${y - 2} 28 16 re f\n`;
     } else if (l.sample) {
       c += `[] 0 d BT /${l.sample.font} 15 Tf 1 Tr 1 1 1 RG 3 w 30 ${y} Td (Name) Tj ET BT /${l.sample.font} 15 Tf 0 Tr ${l.sample.rgb.join(' ')} rg 30 ${y} Td (Name) Tj ET\n`;
