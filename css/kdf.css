@@ -248,6 +248,7 @@ html.light .kh.warn, html.light .kfrom.warn, html.light .kh b { color:var(--ambe
 html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:var(--amber); opacity:1; }
 /* white text on the see-through red strip was ~3:1 over a white page → solid (darkened) red */
 html.light .kh.bad { background:var(--red); }
+html.light body.kdf .gpsbtn.bad { background:var(--red); border-color:var(--red); } /* same: white on see-through red */
 html.light .kmaps { color:var(--green); }
 html.light .km-open { background:var(--green); border-color:var(--green); }
 
