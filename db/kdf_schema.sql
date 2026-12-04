@@ -68,8 +68,11 @@ CREATE TABLE IF NOT EXISTS kdf_responded (
   status_at_mark TEXT,
   size_at_mark  REAL,
   discovered_at TEXT,
-  marked_at     TEXT NOT NULL
+  marked_at     TEXT NOT NULL,
+  removed_at    TEXT           -- set when un-marked (soft delete; NULL = on the list)
 );
+-- Added 2026-12-04 on the live DB with:
+--   ALTER TABLE kdf_responded ADD COLUMN removed_at TEXT;
 
 -- One row per poll, success or failure (pruned to 30 days)
 CREATE TABLE IF NOT EXISTS kdf_poll_log (

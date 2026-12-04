@@ -6,3 +6,4 @@ node_modules/
 archive/
 .wrangler/
 .claude/
+dist/

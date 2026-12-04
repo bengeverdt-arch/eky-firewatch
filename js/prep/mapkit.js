@@ -443,7 +443,7 @@ async function writePdf(g, tiles, overlays, fire) {
 }
 
 export const mapFileName = (fire, ext = 'pdf') =>
-  `${ascii(fire.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Fire'}-${ascii(fire.number)}.${ext}`;
+  `${ascii(fire.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Fire'}-${ascii(fire.number).replace(/[^A-Za-z0-9]/g, '')}.${ext}`;
 
 // fire: { name, number, county, lat, lon, radius }  (lat/lon = KDF's blurred center)
 // onProgress({ stage, done, total })  →  { file, sizeMB, missing, failed:[layer labels], secs }

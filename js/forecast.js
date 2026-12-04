@@ -115,7 +115,7 @@ function renderCards(days) {
   const femsRow = (lbl, term, val, unit, color) => `
         <div class="fcastrow">
           <span class="fcastlbl" data-term="${term}">${lbl}</span>
-          <div><span class="fcastval" style="color:${color}">${val ?? '—'}</span><span class="fcastunit">${unit}</span></div>
+          <div><span class="fcastval" style="color:${color}">${esc(val ?? '—')}</span><span class="fcastunit">${unit}</span></div>
         </div>`;
   const top_color = d =>
     (d.rh!=null && d.rh<=RF_RH) || (d.wind!=null && d.wind>=RF_WIND) ? 'var(--red)' : 'var(--border2)';
@@ -135,15 +135,15 @@ function renderCards(days) {
         <div class="fcastdow">${dayName}</div>
         <div class="fcastrow">
           <span class="fcastlbl" data-term="RH">${night ? 'RH' : 'Min RH'}</span>
-          <div><span class="fcastval" style="color:${c_rh(d.rh)}">${d.rh??'—'}</span><span class="fcastunit">%</span></div>
+          <div><span class="fcastval" style="color:${c_rh(d.rh)}">${esc(d.rh??'—')}</span><span class="fcastunit">%</span></div>
         </div>
         <div class="fcastrow">
           <span class="fcastlbl">Wind (max)</span>
-          <div><span class="fcastval" style="color:${c_wind(d.wind)}">${d.wind??'—'}</span><span class="fcastunit">mph ${esc(d.windDir||'')}</span></div>
+          <div><span class="fcastval" style="color:${c_wind(d.wind)}">${esc(d.wind??'—')}</span><span class="fcastunit">mph ${esc(d.windDir||'')}</span></div>
         </div>
         <div class="fcastrow">
           <span class="fcastlbl">Rain chance</span>
-          <div><span class="fcastval" style="color:var(--text)">${d.precip??'—'}</span><span class="fcastunit">%</span></div>
+          <div><span class="fcastval" style="color:var(--text)">${esc(d.precip??'—')}</span><span class="fcastunit">%</span></div>
         </div>
         ${(() => {
           const fx = femsForecast?.byDate.get(d.date);

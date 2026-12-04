@@ -401,8 +401,11 @@ async function pollStatus(db) {
     db.prepare(`SELECT COUNT(*) AS polls, SUM(CASE WHEN ok = 0 THEN 1 ELSE 0 END) AS fails
                   FROM kdf_poll_log WHERE ran_at >= ?`).bind(new Date(Date.now() - 864e5).toISOString()),
   ]);
+  // Poll errors are shown on the page: keep KDF feed errors (useful), hide database internals
+  const lp = last.results[0] || null;
+  if (lp?.error && /D1|SQL|SQLITE|no such|constraint/i.test(lp.error)) lp.error = 'database error';
   return {
-    last_poll:  last.results[0]   || null,
+    last_poll:  lp,
     last_ok:    lastOk.results[0] || null,
     polls_24h:  day.results[0]?.polls || 0,
     fails_24h:  day.results[0]?.fails || 0,
@@ -449,7 +452,7 @@ export async function handleKdf(url, env, json, err) {
         return json({ type: 'FeatureCollection', features: await readDb(),
                       meta: { source: 'db', stale: false, generated_at, ...status } });
     } catch (e) {
-      dbError = e.message;
+      console.error(`[KDF] db read failed: ${e.message}`); dbError = 'database error';
     }
   }
 
@@ -469,7 +472,7 @@ export async function handleKdf(url, env, json, err) {
       return json({ type: 'FeatureCollection', features: await readDb(),
                     meta: { source: 'db', stale: true, live_error: liveError, generated_at, ...status } });
     } catch (e) {
-      dbError = e.message;
+      console.error(`[KDF] db read failed: ${e.message}`); dbError = 'database error';
     }
   }
   return err('KDF feed unavailable', [liveError, dbError].filter(Boolean).join(' | '), 502);
@@ -505,7 +508,12 @@ export async function handleKdfResponded(request, env, json, err) {
   if (!env.DB) return err('Response log not available — database not configured', '', 503);
 
   if (request.method === 'POST') {
-    const body = new URLSearchParams(await request.text().catch(() => ''));
+    // Writes only from the site itself (or no Origin = curl/app): blocks drive-by posts from other pages
+    const origin = request.headers.get('Origin');
+    if (origin && !/^https:\/\/([\w-]+\.)?firewatchv1\.pages\.dev$|^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin))
+      return err('Not allowed from this site', '', 403);
+    if (+(request.headers.get('Content-Length') || 0) > 1024) return err('Request too large', '', 413);
+    const body = new URLSearchParams((await request.text().catch(() => '')).slice(0, 1024));
     const n = normNumber(body.get('n'));
     const on = body.get('on') === '1';
     if (!n) return err('n (incident Number) is required', '', 400);
@@ -515,10 +523,16 @@ export async function handleKdfResponded(request, env, json, err) {
       if (!inc) return err(`Incident ${n} not found`, '', 404);
       await env.DB.prepare(
         `INSERT INTO kdf_responded (number, name, code, county, status_at_mark, size_at_mark, discovered_at, marked_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(number) DO NOTHING`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(number) DO UPDATE SET name = excluded.name, code = excluded.code, county = excluded.county,
+           status_at_mark = excluded.status_at_mark, size_at_mark = excluded.size_at_mark,
+           discovered_at = excluded.discovered_at, marked_at = excluded.marked_at, removed_at = NULL
+         WHERE kdf_responded.removed_at IS NOT NULL`
       ).bind(inc.number, inc.name, inc.code, inc.county, inc.status, inc.size, inc.discovered_at, new Date().toISOString()).run();
     } else {
-      await env.DB.prepare(`DELETE FROM kdf_responded WHERE number = ?`).bind(n).run();
+      // Soft delete: an un-mark (or a stranger wiping the list) can always be undone in D1
+      await env.DB.prepare(`UPDATE kdf_responded SET removed_at = ? WHERE number = ? AND removed_at IS NULL`)
+        .bind(new Date().toISOString(), n).run();
     }
   } else if (request.method !== 'GET') {
     return err('Method not allowed', '', 405);
@@ -528,6 +542,7 @@ export async function handleKdfResponded(request, env, json, err) {
     `SELECT r.number, r.name, r.code, r.county, r.status_at_mark, r.size_at_mark, r.discovered_at, r.marked_at,
             i.status AS status_now, i.size AS size_now, i.in_feed
        FROM kdf_responded r LEFT JOIN kdf_incidents i ON i.number = r.number
+      WHERE r.removed_at IS NULL
       ORDER BY r.marked_at DESC`
   ).all();
   return json({ fires: results, generated_at: new Date().toISOString() });

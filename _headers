@@ -1,0 +1,12 @@
+# Security headers for every page (Cloudflare Pages reads this file).
+# Content-Security-Policy = the only places the pages may load from / talk to. Adding a new map
+# layer, data source or font from another site? Add its origin here or it will be blocked.
+# script-src still allows 'unsafe-inline' because index.html uses onclick= attributes (backlog).
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https://server.arcgisonline.com https://edcintl.cr.usgs.gov https://tilecache.rainviewer.com; connect-src 'self' https://dark-recipe-12d3.bengeverdt.workers.dev https://api.rainviewer.com https://epqs.nationalmap.gov https://basemap.nationalmap.gov https://hydro.nationalmap.gov https://tigerweb.geo.census.gov https://carto.nationalmap.gov https://maps.mail.ru https://overpass.kumi.systems https://overpass.private.coffee; worker-src 'self'; manifest-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: geolocation=(self), camera=(), microphone=(), payment=(), usb=()
+  Cross-Origin-Opener-Policy: same-origin
+  Strict-Transport-Security: max-age=31536000
