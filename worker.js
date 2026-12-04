@@ -47,7 +47,29 @@ const CORS = {
   'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
   'Content-Type': 'application/json',
+  'X-Content-Type-Options': 'nosniff',
 };
+
+// Edge-cache key = path + only the params that route reads, in a fixed order. Junk params
+// (&x=random) would otherwise make every request miss the cache and hit NWS/FEMS/Overpass.
+// v = the page's small cache-busting version number (kept, digits only).
+const KEY_PARAMS = {
+  '/nws': ['lat', 'lon'], '/forecast': ['lat', 'lon'], '/alerts': ['lat', 'lon'], '/fire-brief': ['lat', 'lon'],
+  '/fems': ['station'], '/fems-clim': ['station', 'date'], '/fm-stations': ['stations', 'v'], '/fm-grid': ['day', 'v'],
+  '/firms': [], '/kdf': ['dropped', 'days', 'v'], '/kdf/incident': ['n', 'v'], '/kdf/health': [],
+  '/mapdata': ['src', 'bbox', 'offset'],
+};
+function cacheKeyFor(url) {
+  const k = new URL(url.origin + url.pathname);
+  for (const p of KEY_PARAMS[url.pathname] || []) {
+    let v = url.searchParams.get(p);
+    if (v == null) continue;
+    if (p === 'v' && !/^\d{1,2}$/.test(v)) continue;
+    if (p === 'stations') v = [...new Set(v.split(','))].sort().join(',');
+    k.searchParams.set(p, v);
+  }
+  return new Request(k.toString());
+}
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: CORS });
@@ -170,7 +192,7 @@ export default {
     }
 
     const cache    = caches.default;
-    const cacheKey = new Request(url.toString());
+    const cacheKey = cacheKeyFor(url);
     const cacheable = request.method === 'GET' && !NO_CACHE.has(url.pathname) && url.pathname in CACHE_TTL;
     const cached   = cacheable ? await cache.match(cacheKey) : null;
     if (cached) {
@@ -815,6 +837,7 @@ async function handleFemsClim(url) {
   const station = getStation(url);
   if (!station) return err('Invalid station', 'one RAWS station id, digits only', 400);
   const date    = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return err('date must be YYYY-MM-DD', '', 400);
   const lastYr  = new Date().getUTCFullYear() - 1;
   const firstYr = lastYr - 19;
   const apiUrl  = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${firstYr}-01-01&endDate=${lastYr}-12-31&dataFormat=csv&stationIds=${station}&fuelModels=Y`;

@@ -171,7 +171,7 @@ function makeRawsFmBlock(fm) {
   const dayLbl = fm?.iso
     ? 'FEMS forecast ' + new Date(fm.iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
     : 'FEMS forecast';
-  const obsLbl = fm?.obs ? `Last observed (${fm.obs.date})` : 'Last observed';
+  const obsLbl = fm?.obs ? `Last observed (${esc(fm.obs.date)})` : 'Last observed';
   return `<div style="border-top:1px solid #444;margin:4px 0;padding-top:4px">
     ${row(dayLbl, fm?.day)}${row(obsLbl, fm?.obs)}</div>`;
 }
@@ -333,7 +333,8 @@ let radarHost    = 'https://tilecache.rainviewer.com';
 async function loadRadar() {
   try {
     const data = await (await fetch('https://api.rainviewer.com/public/weather-maps.json')).json();
-    radarHost = data.host || radarHost;
+    // only ever a RainViewer host (the address comes from their JSON)
+    if (/^https:\/\/[a-z0-9.-]+\.rainviewer\.com$/.test(data.host || '')) radarHost = data.host;
     radarFrames = [
       ...(data.radar.past    || []).map(f => ({ ...f, kind: 'obs'  })),
       ...(data.radar.nowcast || []).map(f => ({ ...f, kind: 'fcst' })),

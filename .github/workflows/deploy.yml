@@ -32,8 +32,17 @@ jobs:
       - name: Install Wrangler
         run: npm install -g wrangler@4   # pinned major; bump deliberately
 
+      # Publish only the site itself — never worker code, wrangler.toml, db/ or .github/.
+      # Add any new top-level site file or folder to this list.
+      - name: Assemble public files
+        run: |
+          set -euo pipefail
+          mkdir dist
+          cp -r index.html kdf.html 404.html sw.js _headers css js vendor maps dist/
+          find dist -type f | sort
+
       - name: Deploy to Cloudflare Pages
-        run: wrangler pages deploy . --project-name=firewatchv1 --branch=${{ github.ref_name }}
+        run: wrangler pages deploy dist --project-name=firewatchv1 --branch=${{ github.ref_name }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

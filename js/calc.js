@@ -3,6 +3,7 @@
 // how they compare with the same time of year at the station, and a
 // plain check of current readings against NWS Jackson's Red Flag criteria.
 import { state } from './state.js';
+import { esc } from './diag.js';
 
 // ── Color helpers ──
 // Temperature has no official fire threshold here, so it is never colored
@@ -74,7 +75,7 @@ function renderIndex(kind, v) {
   mark.style.left = `${Math.min(98, Math.max(2, p))}%`;
   mark.style.background = pctColor(p);
   cmp.innerHTML = `<b style="color:${pctColor(p)}">${pctPhrase(p)}.</b> `
-    + `Higher than ${p}% of ${windowLabel(c.date)} days at ${state.fm.station || 'this station'}, ${c.data.firstYear}–${c.data.lastYear}.`;
+    + `Higher than ${p}% of ${windowLabel(c.date)} days at ${esc(state.fm.station || 'this station')}, ${esc(c.data.firstYear)}–${esc(c.data.lastYear)}.`;
 }
 
 // ── NWS Jackson (JKL) Red Flag criteria — check against current readings ──
