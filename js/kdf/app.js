@@ -37,7 +37,13 @@ function saveList(d) {
 // allIncidents = everything /kdf sent (incl. recently dropped); incidents = what the screen shows
 function setIncidents(features) {
   kstate.allIncidents = features.map(normalize).filter(Boolean);
-  kstate.incidents = kstate.showDropped ? kstate.allIncidents : kstate.allIncidents.filter(i => i.inFeed);
+  applyDropped();
+}
+// + DROPPED on/off → screen list from what we already have (works with no signal)
+function applyDropped() {
+  const all = kstate.allIncidents;
+  if (!all) return; // nothing loaded or saved yet → keep "loading"
+  kstate.incidents = kstate.showDropped ? all : all.filter(i => i.inFeed);
 }
 function restoreList() {
   try {
@@ -436,7 +442,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   dropped.addEventListener('change', () => {
     kstate.showDropped = dropped.checked;
     document.body.classList.toggle('kdf-show-dropped', kstate.showDropped);
-    saveFilters(); render(); load();
+    saveFilters(); applyDropped(); render(); load();
   });
 
   // (offline helper switch = js/offline.js, loaded as its own script in kdf.html)

@@ -82,10 +82,11 @@
     <div class="hbadge"><span class="hblbl">UPDATED</span><span class="hbval" id="hUpdated">—</span></div>
     <div class="livepill"><div class="ldot"></div><span>NWS + FEMS</span></div>
     <button class="briefbtn" id="briefBtn" onclick="openBrief()">📋 FIRE BRIEF</button>
-    <button class="glossbtn" onclick="openGlossary()">? GLOSSARY</button>
+    <button class="glossbtn hgloss" onclick="openGlossary()">? GLOSSARY</button>
     <div class="hmenu" id="hMenu">
-      <button class="hmenubtn" id="hMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="hMenuList" title="More: day/night mode, diagnostics">⋯</button>
+      <button class="hmenubtn" id="hMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="hMenuList" title="More: glossary (phones), day/night mode, diagnostics">⋯</button>
       <div class="hmenulist" id="hMenuList" role="menu" hidden>
+        <button class="glossbtn hm-gloss" role="menuitem" onclick="openGlossary()">? GLOSSARY</button>
         <button class="themebtn" id="themeBtn" role="menuitem" onclick="toggleTheme()">☀ DAY MODE</button>
         <button class="diagbtn" role="menuitem" onclick="openDiag()">🔧 DIAGNOSTICS</button>
       </div>
