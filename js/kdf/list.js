@@ -2,6 +2,7 @@
 import { kstate, saveFilters } from './state.js';
 import { FILTER_STATUSES, statusColor, esc, ago, fmtAcres, cardinal, fmtDT } from './util.js';
 import { TRACKING_SINCE } from './history.js';
+import { GPS_SHORT } from '../gpsbtn.js';
 
 // Incidents passing the status filters. Statuses we don't filter on (Out, Closed, anything new
 // KDF invents) are always shown, so nothing silently disappears.
@@ -29,22 +30,25 @@ export function renderChips() {
 }
 
 // Visible line saying where distances are measured from (a title attribute is invisible on phones)
-function renderFrom() {
+export function renderFrom() {
   const el = document.getElementById('kdfFrom');
   if (!el) return;
   const src = kstate.me.source, g = kstate.gpsState;
+  const oldMin = src === 'gps' && kstate.gpsOldFixAt != null ? Math.max(1, Math.round((Date.now() - kstate.gpsOldFixAt) / 60000)) : null;
   el.textContent =
+    oldMin != null   ? `Distances from your last GPS fix (${oldMin} min old) — waiting for a new one.` :
     src === 'gps'    ? 'Straight-line distances from your GPS position.' :
-    src === 'manual' ? 'Distances from your saved pin. Tap the GPS button on the map to use GPS instead.' :
+    src === 'manual' ? `Distances from your saved pin. Tap ${GPS_SHORT.pin} at the top of the screen to use GPS instead.` :
     g === 'blocked'  ? 'GPS is blocked for this site — distances from London, KY. Allow location in your browser settings.' :
     g === 'locating' ? 'Finding your GPS position… distances from London, KY for now.' :
     g === 'nofix'    ? 'No GPS fix yet — distances from London, KY for now.' :
-                       'GPS is off — distances from London, KY. Tap the GPS button on the map to turn it on.';
-  el.classList.toggle('warn', src !== 'gps');
+                       `GPS is off — distances from London, KY. Tap ${GPS_SHORT.off} at the top of the screen to turn it on.`;
+  el.classList.toggle('warn', src !== 'gps' || oldMin != null);
 }
 
 export function renderList(list) {
-  const total = kstate.incidents.length;
+  // Fires on KDF's list; dropped ones count only when + DROPPED is on (they're hidden otherwise)
+  const total = kstate.showDropped ? kstate.incidents.length : kstate.incidents.filter(i => i.inFeed).length;
   renderFrom();
   document.getElementById('kdfCount').textContent = total ? `${list.length} OF ${total}` : '—';
   const lc = document.getElementById('listCount');

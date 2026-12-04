@@ -7,7 +7,9 @@
 // Auto (OFF by default — per-phone checkbox in the ☰ list, saved as fwAutoMaps='on'):
 // with fresh data + a GPS/pin location, ongoing fires within AUTO_MI build by themselves
 // (nearest first, one at a time, only while this page is open — iPhone Safari can't run in the
-// background). A saved map is deleted KEEP_AFTER_H after its fire leaves KDF's list.
+// background). A saved map is deleted KEEP_AFTER_H after its fire leaves KDF's list — by the
+// worker's drop time when the list carries it (+ DROPPED on), otherwise only once the fire has been
+// off the list that long AND this phone itself saw it missing that long ago (fwMapMissing).
 // kdf.html?automaps=on|off also sets it.
 // Build state lives here, per fire, so the drawer's 2-minute refresh never wipes a build in progress.
 
@@ -18,6 +20,7 @@ const CAP = 12;             // saved maps max (~15 MB each ≈ 180 MB) — oldes
 const KEEP_AFTER_H = 48;    // saved map deleted this long after its fire leaves KDF's list
 export const AUTO_MI = 30;  // ongoing fires this close (air miles) get a map built automatically
 const SEEN = 'fwMapSeen';   // localStorage: fire number → last time it was on KDF's list (ms)
+const MISSING = 'fwMapMissing'; // localStorage: fire number → first time a fresh list on this phone lacked it (ms)
 const MAPS = 'fire-maps';   // Cache Storage name, shared with maps/sw.js
 const builds = new Map();   // fire number → { state:'building'|'done'|'error', label, pct, href, file?, info, msg, prev }
 const checked = new Set();  // fire numbers already looked up in storage
@@ -29,6 +32,7 @@ const busyNote = () => `<div class="km-note">Busy building the ${esc(busy)} map 
 const fmtWhen = d => d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 // ── Storage + the /maps/ service worker ──
+// A success is remembered; a failure (e.g. no signal to register) is not — the next call tries again.
 let swReady = null;
 function mapsWorker() {
   return swReady ||= (async () => {
@@ -50,7 +54,7 @@ function mapsWorker() {
       });
       return !!reg.active;
     } catch { return false; }
-  })();
+  })().then(ok => { if (!ok) swReady = null; return ok; });
 }
 const mapsCache = () => caches.open(MAPS);
 const numOf = path => (path.match(/-(\w+)\.pdf$/) || [])[1];
@@ -71,7 +75,7 @@ async function savedEntries() {
 }
 async function dropEntry(c, e) { await c.delete(e.req); }
 
-const seenGet = () => { try { return JSON.parse(ls.get(SEEN) || '{}') || {}; } catch { return {}; } };
+const jsonGet = k => { try { return JSON.parse(ls.get(k) || '{}') || {}; } catch { return {}; } };
 
 // listed = fire list from a FRESH load (never the saved copy — no signal must never delete maps).
 // Without it only the CAP applies.
@@ -80,13 +84,22 @@ async function trimSaved(listed = null) {
   const all = await savedEntries();
   const gone = new Set(all.slice(CAP));
   if (listed) {
-    const now = Date.now(), seen = seenGet(), next = {};
-    const onList = new Set(listed.filter(i => i.inFeed).map(i => i.number));
+    const now = Date.now(), keep = KEEP_AFTER_H * 36e5;
+    const seen = jsonGet(SEEN), missing = jsonGet(MISSING), nextSeen = {}, nextMissing = {};
+    const byNum = new Map(listed.map(i => [i.number, i]));
     for (const e of all) {
-      next[e.num] = onList.has(e.num) ? now : (seen[e.num] || +e.built);
-      if (now - next[e.num] > KEEP_AFTER_H * 36e5) gone.add(e);
+      const i = byNum.get(e.num);
+      if (i?.inFeed) { nextSeen[e.num] = now; continue; }          // still on KDF's list → keep, reset the clock
+      nextSeen[e.num] = seen[e.num] || +e.built;
+      nextMissing[e.num] = missing[e.num] || now;                 // first time this phone saw it missing
+      const dropT = i?.droppedAt ? +i.droppedAt : NaN;            // worker's own drop time (+ DROPPED list)
+      const off = Number.isFinite(dropT)
+        ? now - dropT >= keep
+        : now - nextSeen[e.num] >= keep && now - nextMissing[e.num] >= keep;
+      if (off) gone.add(e);
     }
-    ls.set(SEEN, JSON.stringify(next));
+    ls.set(SEEN, JSON.stringify(nextSeen));
+    ls.set(MISSING, JSON.stringify(nextMissing));
   }
   for (const e of gone) {
     await dropEntry(c, e);
@@ -134,6 +147,7 @@ function render(i) {
           <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names
             and KDF's circle · about 15 MB · takes 15–60 s.
             Needs signal. Keep the screen on while it builds.
+            Saved maps are deleted automatically 48 h after the fire leaves KDF's list.
             ${autoOn() ? `Ongoing fires within ${AUTO_MI} mi of you build by themselves while this page is open.`
                        : `Tip: turn on AUTO-DOWNLOAD MAPS in the ☰ list to get fires within ${AUTO_MI} mi automatically.`}</div>`;
   }
@@ -147,10 +161,11 @@ async function store(i, file) {
   if (!(await mapsWorker())) return null;
   try {
     const c = await mapsCache();
-    for (const e of await savedEntries()) if (e.num === i.number) await dropEntry(c, e);   // older copy of this fire
     const path = `/maps/${file.name}`, built = new Date().toISOString();
+    // Save the new map first — if storage is full the older copy stays rather than leaving none
     await c.put(path, new Response(file, { headers: {
       'Content-Type': 'application/pdf', 'Content-Length': String(file.size), 'X-Built': built } }));
+    for (const e of await savedEntries()) if (e.num === i.number && e.path !== path) await dropEntry(c, e); // older copy (fire renamed)
     navigator.storage?.persist?.().catch(() => {});
     await trimSaved();
     dispatchEvent(new Event('fw-maps-changed'));                     // "Maps on this phone" line
@@ -158,8 +173,9 @@ async function store(i, file) {
   } catch { return null; }                                           // quota etc. → blob link still works this visit
 }
 
+// → true if this call ran the build (false = another map was already building)
 async function build(i, auto = false) {
-  if (busy) return;
+  if (busy) return false;
   const prev = builds.get(i.number);
   const b = { state: 'building', label: 'Starting…', pct: 1, prev: prev?.state === 'done' ? prev : null };
   builds.delete(i.number);                                           // re-insert → newest last (the in-memory trim relies on it)
@@ -209,6 +225,7 @@ async function build(i, auto = false) {
   render(i);
   if (current && current.number !== i.number) render(current);   // other card was showing "busy"
   dispatchEvent(new Event('fw-maps-changed'));
+  return true;
 }
 
 // ── Auto-build + cleanup, called by app.js after each fire-list load and when you've moved ──
@@ -246,7 +263,7 @@ export async function syncMaps(args) {
     })
     .sort((a, b) => a.dist - b.dist)[0];
   if (!pick) return;
-  await build(pick, true);
+  if (!(await build(pick, true))) return;                          // another build got there first — not a failure
   if (builds.get(pick.number)?.state !== 'done') {
     const f = autoFails.get(pick.number);
     autoFails.set(pick.number, { n: (f?.n || 0) + 1, t: Date.now() });
@@ -282,7 +299,11 @@ async function share(i) {
 // Fire numbers with a map saved on this phone, newest first (reads storage only — works offline)
 export async function savedMaps() {
   if (!window.caches) return [];
-  try { return (await savedEntries()).map(e => ({ number: e.num, built: e.built })); } catch { return []; }
+  try {
+    return (await savedEntries()).map(e => ({ number: e.num, built: e.built, path: e.path,
+      // "Highway-846-261893566.pdf" → "Highway 846" (for fires no longer in the list on screen)
+      name: e.path.split('/').pop().replace(/-?\w+\.pdf$/, '').replace(/-+/g, ' ').trim() }));
+  } catch { return []; }
 }
 
 export function mapSectionHTML() { return '<div class="kd-sec" id="kdMap"></div>'; }

@@ -1,10 +1,68 @@
 // ── NWS Fire Weather Brief (FWF text product) fetch + rendering ──
 import { state } from './state.js';
 import { workerFetch } from './api.js';
-import { DIAG } from './diag.js';
+import { DIAG, esc } from './diag.js';
 
 export function openBrief()  { document.getElementById('briefPanel').classList.remove('hidden'); }
 export function closeBrief() { document.getElementById('briefPanel').classList.add('hidden'); }
+
+// ── Red banner: driven by the ACTIVE NWS alerts for this location (wx.js calls setBriefAlerts),
+// not by words in the brief text (the FWF mentions "Red Flag" in its criteria/outlook too).
+const BANNER_EVENTS = ['Red Flag Warning', 'Fire Weather Watch'];
+let fireAlerts = []; // event names currently in effect, e.g. ['Red Flag Warning']
+
+export function setBriefAlerts(alerts) {
+  fireAlerts = [...new Set((alerts || []).map(a => String(a.event || '').trim())
+    .filter(e => BANNER_EVENTS.includes(e)))];
+  renderBanner();
+}
+
+function renderBanner() {
+  const alertEl = document.getElementById('briefAlert');
+  const btn     = document.getElementById('briefBtn');
+  const box     = document.querySelector('.briefbox');
+  const on = fireAlerts.length > 0;
+  if (alertEl) {
+    alertEl.textContent = on ? `⚠ ${fireAlerts.join(' + ').toUpperCase()} IN EFFECT for this location (NWS alert)` : '';
+    alertEl.classList.toggle('show', on);
+  }
+  if (btn) {
+    btn.classList.toggle('redflag', on);
+    btn.textContent = on ? '⚠ FIRE BRIEF' : '📋 FIRE BRIEF';
+    btn.title = on ? `${fireAlerts.join(' + ')} in effect` : '';
+  }
+  if (box) box.classList.toggle('redflag', on);
+}
+
+// ── Brief text: fixed-width tables keep their columns (no wrap, sideways scroll);
+// hard-wrapped prose is re-flowed so it wraps to the phone width.
+const tableLike = l => /\S {2,}\S/.test(l) || /^ {4,}\S.* {2,}/.test(l);
+function renderBriefText(text) {
+  const lines = text.split('\n');
+  const blocks = []; // { table: bool, lines: [] }
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i].replace(/\s+$/, '');
+    let t = tableLike(l);
+    // A blank line between two table rows (e.g. header row, blank, data rows) stays in the table
+    if (!l && blocks.at(-1)?.table) {
+      const next = lines.slice(i + 1).find(x => x.trim());
+      if (next && tableLike(next)) t = true;
+    }
+    const last = blocks.at(-1);
+    if (last && last.table === t) last.lines.push(l); else blocks.push({ table: t, lines: [l] });
+  }
+  return blocks.map(b => {
+    if (b.table) return `<div class="bt-table">${esc(b.lines.join('\n'))}</div>`;
+    // Prose: join a line onto the previous one when the previous was a full (hard-wrapped) line
+    const paras = []; let cur = null;
+    for (const l of b.lines) {
+      if (!l.trim()) { cur = null; paras.push(null); continue; }
+      if (cur && cur.prevLen >= 50) { cur.text += ' ' + l.trim(); cur.prevLen = l.length; }
+      else { cur = { text: l.trim(), prevLen: l.length }; paras.push(cur); }
+    }
+    return paras.map(p => p ? `<div class="bt-prose">${esc(p.text)}</div>` : '<div class="bt-gap"></div>').join('');
+  }).join('');
+}
 
 export async function fetchFireBrief() {
   DIAG.info('FWF', 'Fetching NWS Fire Weather Forecast for local fire weather zone');
@@ -12,9 +70,6 @@ export async function fetchFireBrief() {
   const data = await workerFetch(`/fire-brief?lat=${state.LAT}&lon=${state.LON}`, 'FWF');
   const metaEl  = document.getElementById('briefMeta');
   const textEl  = document.getElementById('briefText');
-  const alertEl = document.getElementById('briefAlert');
-  const btn     = document.getElementById('briefBtn');
-  const box     = document.querySelector('.briefbox');
 
   if (!data || !data.text) {
     DIAG.warn('FWF', 'No fire brief available');
@@ -35,39 +90,11 @@ export async function fetchFireBrief() {
     metaEl.textContent = `${office} · Issued ${tsStr}${area}`;
   }
 
-  // Detect RED FLAG / CRITICAL language
-  const upper = (data.text || '').toUpperCase();
-  const isRedFlag = /RED FLAG WARNING|FIRE WEATHER WATCH|CRITICAL FIRE/.test(upper);
-
-  if (alertEl) {
-    if (isRedFlag) {
-      alertEl.textContent = '⚠ RED FLAG / CRITICAL CONDITIONS — See full brief for details';
-      alertEl.classList.add('show');
-      DIAG.warn('FWF', 'RED FLAG or CRITICAL language detected in FWF product');
-    } else {
-      alertEl.classList.remove('show');
-    }
-  }
-
-  // Update header button — pulses red when RED FLAG is active
-  if (btn) {
-    if (isRedFlag) {
-      btn.classList.add('redflag');
-      btn.textContent = '⚠ FIRE BRIEF';
-    } else {
-      btn.classList.remove('redflag');
-      btn.textContent = '📋 FIRE BRIEF';
-    }
-  }
-
-  // Update modal border
-  if (box) box.classList.toggle('redflag', isRedFlag);
-
   if (textEl) {
     // Strip teletype header lines, keep readable content
     const lines = data.text.split('\n');
     const startIdx = lines.findIndex(l => /FIRE WEATHER|SYNOPSIS|DISCUSSION|FORECAST/.test(l.toUpperCase()));
     const cleaned = (startIdx > 0 ? lines.slice(startIdx) : lines).join('\n').trim();
-    textEl.textContent = cleaned || data.text;
+    textEl.innerHTML = renderBriefText(cleaned || data.text);
   }
 }

@@ -1,13 +1,11 @@
 // ── Leaflet map init, fire data, RAWS markers, layer toggles ──
 import { state, RAWS_STATIONS } from './state.js';
 import { workerFetch } from './api.js';
-import { DIAG } from './diag.js';
+import { DIAG, esc } from './diag.js';
 import { BASEMAPS } from './basemaps.js';
 
 let rawsGroup    = null;
 let firmsGroup   = null;
-let irwinGroup   = null;
-let perimGroup   = null;
 let fuelLayer    = null; // LANDFIRE FBFM40 WMS overlay
 let basemapLayer = null; // reference kept for light/dark swap
 let imageryOn    = false;
@@ -45,7 +43,6 @@ export function initLeafletMap() {
   // Not added to map yet — user toggles it on
 
   // Layer groups — each toggleable independently
-  perimGroup = L.layerGroup().addTo(state.kyMap);  // perimeters below everything else
   rawsGroup  = L.layerGroup().addTo(state.kyMap);
 
   firmsGroup = L.markerClusterGroup({
@@ -62,19 +59,6 @@ export function initLeafletMap() {
     },
   }); // off by default
 
-  irwinGroup = L.markerClusterGroup({
-    maxClusterRadius: 60,
-    iconCreateFunction: c => {
-      const n = c.getChildCount();
-      return L.divIcon({
-        html: `<div style="background:rgba(180,0,0,.9);color:#fff;border-radius:50%;
-               width:28px;height:28px;display:flex;align-items:center;justify-content:center;
-               font-size:10px;font-weight:700;border:1.5px solid #ff4444;
-               box-shadow:0 0 8px rgba(255,32,32,.6)">${n}</div>`,
-        className: '', iconSize: [28, 28], iconAnchor: [14, 14],
-      });
-    },
-  }); // off by default
 
   // User location marker (starts at default, updates on GPS)
   userMarker = L.marker([state.LAT, state.LON], { icon: makeUserIcon() })
@@ -238,8 +222,6 @@ export function toggleMapLayer(name, btn) {
 
   const layer = name === 'raws'      ? rawsGroup
               : name === 'firms'     ? firmsGroup
-              : name === 'fires'     ? irwinGroup
-              : name === 'perimeters'? perimGroup
               : name === 'landfire'  ? fuelLayer
               : null;
   if (!layer || !state.kyMap) return;
@@ -251,7 +233,7 @@ export function toggleMapLayer(name, btn) {
       if (fl) fl.style.display = 'none';
     }
   } else {
-    // Fuel layer goes below vector overlays — insert before perimGroup
+    // Fuel layer sits in its own pane below the vector overlays
     if (name === 'landfire') {
       layer.addTo(state.kyMap);
       const fl = document.getElementById('fuelLegend');
@@ -263,57 +245,46 @@ export function toggleMapLayer(name, btn) {
   }
 }
 
-// ── Fire data (IRWIN + FIRMS) ──
-export async function loadFireData() {
-  const statusEl = document.getElementById('mapStatus');
-  if (statusEl) statusEl.textContent = 'Loading fire data...';
+// ── Fire data (FIRMS satellite hotspots) ──
+// National incident + perimeter layers were cut (owner: never used operationally; worker no longer serves them).
 
-  firmsGroup.clearLayers();
-  irwinGroup.clearLayers();
-  perimGroup.clearLayers();
-  let hotspots = 0, incidents = 0;
-
-  const [irwinData, firmsData, perimData] = await Promise.all([
-    workerFetch('/fires', 'MAP-IRWIN'),
-    workerFetch('/firms', 'MAP-FIRMS'),
-    workerFetch('/perimeters', 'MAP-PERIM'),
-  ]);
-
-  if (irwinData?.features?.length >= 0) {
-    DIAG.ok('MAP-IRWIN', `${irwinData.count} IRWIN incidents`);
-    const icon = L.divIcon({
-      html: `<div style="width:9px;height:9px;border-radius:50%;
-        background:#ff2020;border:1.5px solid #cc0000;
-        box-shadow:0 0 6px rgba(255,32,32,.7)"></div>`,
-      className: '', iconAnchor: [4, 4],
-    });
-    const irwinMarkers = [];
-    irwinData.features.forEach(f => {
-      if (!f.geometry?.coordinates) return;
-      const [lon, lat] = f.geometry.coordinates;
-      const p = f.properties;
-      const m = L.marker([lat, lon], { icon });
-      m.bindPopup(`<div style="font-family:monospace;font-size:11px;line-height:1.6">
-        <b style="color:#ff2020">🔥 ${p.IncidentName || 'Unnamed Incident'}</b><br>
-        Type: ${p.IncidentTypeCategory || '—'}<br>
-        Size: ${p.DailyAcres ? p.DailyAcres.toLocaleString() + ' ac' : 'unknown'}<br>
-        Contained: ${p.PercentContained != null ? p.PercentContained + '%' : 'unknown'}<br>
-        County: ${p.POOCounty || '—'}, ${p.POOState || '—'}
-      </div>`);
-      irwinMarkers.push(m);
-      incidents++;
-    });
-    irwinGroup.addLayers(irwinMarkers);
+// FIRMS detection time. New worker: acq_utc (ISO, real pass time). Old worker: acq_date only
+// (epoch ms at midnight UTC — the time part is meaningless), so show just the UTC calendar date.
+function firmsWhen(p) {
+  const word = p.daynight === 'D' ? 'day pass' : p.daynight === 'N' ? 'night pass' : '';
+  const pass = word ? ` (${word})` : '';
+  const t = p.acq_utc ? new Date(p.acq_utc) : null;
+  if (t && !isNaN(t)) {
+    return `${t.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ` +
+           `${t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' })}${pass}`;
   }
+  if (p.acq_date != null) {
+    const d = new Date(typeof p.acq_date === 'number' ? p.acq_date : String(p.acq_date));
+    if (!isNaN(d)) return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} (UTC date${word ? `; ${word}` : ''})`;
+  }
+  return `unknown time${pass}`;
+}
 
-  if (firmsData?.features?.length >= 0) {
+// Counts from the last successful load of each source — kept when a refresh of that source fails
+const lastCount = { firms: null };
+
+export async function loadFireData() {
+  fireStatus = 'Loading fire data...'; showMapStatus();
+
+  const firmsData = await workerFetch('/firms', 'MAP-FIRMS');
+  // Only clear and redraw when the fetch succeeded. On failure the old markers stay up and
+  // the status line says the source is unavailable (not "0").
+  const okFirms = Array.isArray(firmsData?.features);
+
+  if (okFirms) {
     DIAG.ok('MAP-FIRMS', `${firmsData.count} VIIRS detections`);
+    firmsGroup.clearLayers();
     const firmsMarkers = [];
     firmsData.features.forEach(f => {
       if (!f.geometry?.coordinates) return;
       const [lon, lat] = f.geometry.coordinates;
-      const p = f.properties;
-      const frp = p.frp || 0;
+      const p = f.properties || {};
+      const frp = Number(p.frp) || 0;
       const sz  = Math.min(10, 4 + frp / 15);
       const m = L.marker([lat, lon], {
         icon: L.divIcon({
@@ -325,60 +296,31 @@ export async function loadFireData() {
       });
       m.bindPopup(`<div style="font-family:monospace;font-size:11px;line-height:1.6">
         <b style="color:#ff8c00">🛰️ VIIRS Thermal Detection</b><br>
-        Brightness: ${p.bright_ti4 || '—'} K<br>
-        Fire Power: ${p.frp || '—'} MW<br>
-        Confidence: ${p.confidence || '—'}<br>
-        Date: ${p.acq_date || '—'}
+        Detected ${esc(firmsWhen(p))}<br>
+        Brightness: ${esc(p.bright_ti4 || '—')} K<br>
+        Fire Power: ${esc(p.frp || '—')} MW<br>
+        Confidence: ${esc(p.confidence || '—')}
       </div>`);
       firmsMarkers.push(m);
-      hotspots++;
     });
     firmsGroup.addLayers(firmsMarkers);
+    lastCount.firms = firmsMarkers.length;
   }
 
-  if (perimData?.features?.length >= 0) {
-    DIAG.ok('MAP-PERIM', `${perimData.count} fire perimeters`);
-    L.geoJSON({ type: 'FeatureCollection', features: perimData.features }, {
-      style: f => {
-        const acres = f.properties.acres || 0;
-        // Larger fires get more opaque fill
-        const fillOpacity = acres > 10000 ? 0.35 : acres > 1000 ? 0.25 : 0.18;
-        return {
-          color:       '#ff4500',
-          weight:      1.5,
-          opacity:     0.8,
-          fillColor:   '#ff6a00',
-          fillOpacity,
-          dashArray:   '4 3',
-        };
-      },
-      onEachFeature: (f, layer) => {
-        const p = f.properties;
-        const acStr  = p.acres != null ? p.acres.toLocaleString() + ' ac' : 'unknown acres';
-        const contStr = p.contained != null ? `${p.contained}% contained` : 'containment unknown';
-        const discDate = p.discovered
-          ? new Date(p.discovered).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
-          : '—';
-        layer.bindPopup(`<div style="font-family:monospace;font-size:11px;line-height:1.6">
-          <b style="color:#ff4500">🔥 ${p.name}</b><br>
-          ${acStr} · ${contStr}<br>
-          State: ${p.state} · Type: ${p.type}<br>
-          Discovered: ${discDate}
-        </div>`);
-        layer.on('mouseover', () => layer.setStyle({ fillOpacity: 0.5, weight: 2.5 }));
-        layer.on('mouseout',  () => layer.setStyle({
-          fillOpacity: (p.acres || 0) > 10000 ? 0.35 : (p.acres || 0) > 1000 ? 0.25 : 0.18,
-          weight: 1.5,
-        }));
-      },
-    }).addTo(perimGroup);
-  }
+  fireStatus = (okFirms ? `${lastCount.firms} satellite hotspots (48 hr)`
+    : `Satellite hotspots: unavailable${lastCount.firms != null ? ` (showing last ${lastCount.firms})` : ''}`) +
+    ` · Updated ${new Date().toLocaleTimeString()}`;
+  showMapStatus();
+}
 
-  if (statusEl) {
-    // Worker filters to current incidents (not out; <=7d, or <=30d and uncontained)
-    statusEl.textContent =
-      `${hotspots} satellite hotspots (48 hr) · ${incidents} current incidents · Updated ${new Date().toLocaleTimeString()}`;
-  }
+// Status line under the map header. Pin mode borrows it for its instructions.
+let fireStatus = 'Initializing fire map...';
+function showMapStatus() {
+  const el = document.getElementById('mapStatus'); if (!el) return;
+  el.textContent = state.pinMode
+    ? '📍 Tap the map to set your location · tap SET LOC again to cancel'
+    : fireStatus;
+  el.classList.toggle('pinmode', !!state.pinMode);
 }
 
 // ── Weather Radar (RainViewer) ──
@@ -397,8 +339,10 @@ async function loadRadar() {
       ...(data.radar.nowcast || []).map(f => ({ ...f, kind: 'fcst' })),
     ];
     radarLayers = radarFrames.map(f =>
+      // RainViewer only serves radar tiles to zoom 7 — past that, Leaflet scales the z7 tile up
+      // instead of requesting tiles that come back as "zoom level not supported"
       L.tileLayer(`${radarHost}${f.path}/256/{z}/{x}/{y}/6/1_1.png`, {
-        opacity: 0.7, tileSize: 256, zIndex: 310, pane: 'tilePane',
+        opacity: 0.7, tileSize: 256, zIndex: 310, pane: 'tilePane', maxNativeZoom: 7,
       })
     );
     const ctrl = document.getElementById('radarCtrl');
@@ -465,30 +409,39 @@ export function stepRadar(dir) {
 }
 
 // ── Map pin-drop mode (manual location) ──
+// SET LOC is a toggle: tap → pin mode (next map tap sets the location); tap again (or Esc) → cancel.
+let pinHandlers = null; // { click, key } while pin mode is on — guards against stacking handlers
+
 export function enterPinMode(onDrop) {
   if (!state.kyMap) return;
+  if (state.pinMode) { exitPinMode(); return; }   // second tap = cancel
   state.pinMode = true;
   state.kyMap.getContainer().style.cursor = 'crosshair';
   const btn = document.getElementById('setPinBtn');
-  if (btn) btn.classList.add('act');
+  if (btn) { btn.classList.add('act'); btn.setAttribute('aria-pressed', 'true'); }
 
-  const cancel = e => {
-    if (e.key === 'Escape') exitPinMode(null, null, onDrop);
+  const click = e => {
+    exitPinMode();
+    onDrop?.(e.latlng.lat, e.latlng.lng);
   };
-  document.addEventListener('keydown', cancel, { once: true });
-
-  state.kyMap.once('click', e => {
-    document.removeEventListener('keydown', cancel);
-    exitPinMode(e.latlng.lat, e.latlng.lng, onDrop);
-  });
+  const key = e => { if (e.key === 'Escape') exitPinMode(); };
+  pinHandlers = { click, key };
+  state.kyMap.on('click', click);
+  document.addEventListener('keydown', key);
+  showMapStatus();
 }
 
-function exitPinMode(lat, lon, onDrop) {
+function exitPinMode() {
   state.pinMode = false;
+  if (pinHandlers) {
+    state.kyMap?.off('click', pinHandlers.click);
+    document.removeEventListener('keydown', pinHandlers.key);
+    pinHandlers = null;
+  }
   if (state.kyMap) state.kyMap.getContainer().style.cursor = '';
   const btn = document.getElementById('setPinBtn');
-  if (btn) btn.classList.remove('act');
-  if (lat != null && onDrop) onDrop(lat, lon);
+  if (btn) { btn.classList.remove('act'); btn.setAttribute('aria-pressed', 'false'); }
+  showMapStatus();
 }
 
 // ── Basemaps (Esri — no API key required; definitions shared in basemaps.js) ──

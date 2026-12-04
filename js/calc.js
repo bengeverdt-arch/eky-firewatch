@@ -6,8 +6,10 @@ import { state } from './state.js';
 
 // ── Color helpers ──
 export const c_T  = v => v>95?'var(--red)':v>85?'var(--orange)':v>75?'var(--amber)':'var(--text)';
-export const c_RH = v => v<20?'var(--red)':v<30?'var(--orange)':v<40?'var(--yellow)':'var(--green)';
-export const c_W  = v => v>30?'var(--red)':v>20?'var(--orange)':v>12?'var(--yellow)':'var(--text)';
+// RH and wind: colored only at the NWS Jackson Red Flag numbers (RH ≤ 25%, wind ≥ 15 mph); neutral otherwise
+export const RF_RH = 25, RF_WIND = 15, RF_10HR = 8;
+export const c_RH = v => v<=RF_RH?'var(--red)':'var(--text)';
+export const c_W  = v => v>=RF_WIND?'var(--red)':'var(--text)';
 export const d2c  = d => {
   if(d==null) return '—';
   return ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d/22.5)%16];
@@ -16,7 +18,9 @@ export const d2c  = d => {
 export function setV(id, val, fn) {
   const el = document.getElementById(id); if(!el) return;
   el.textContent = val != null ? val : '—';
-  if(fn && val != null) el.style.color = fn(val);
+  // Reset the color on "no data" so a "—" never keeps the red/orange of an earlier reading
+  if (val == null) el.style.color = 'var(--muted)';
+  else if (fn) el.style.color = fn(val);
 }
 
 // ── Station history comparison ──
@@ -73,12 +77,22 @@ function renderIndex(kind, v) {
 }
 
 // ── NWS Jackson (JKL) Red Flag criteria — check against current readings ──
+// Each row says what it actually compares: the criteria are afternoon-min RH and 20-ft wind,
+// while the readings are the latest airport obs (10 m wind) and the FEMS daily-min 10-hr.
 function renderRedFlag() {
   const {wx, fm} = state;
+  const wsrc = state.wxSources?.wind;
+  const femsOk = fm.fm10 != null && !fm.estimated;
   const rows = [
-    { id:'rf10',   val: fm.fm10, ok: v => v <= 8,  fmt: v => `${v.toFixed(1)}%` },
-    { id:'rfRH',   val: wx.rh,   ok: v => v <= 25, fmt: v => `${v}%` },
-    { id:'rfWind', val: wx.wind, ok: v => v >= 15, fmt: v => `${v} mph` },
+    { id:'rf10', val: femsOk ? fm.fm10 : null, ok: v => v <= RF_10HR, fmt: v => `${v.toFixed(1)}%`,
+      none: 'no FEMS data',
+      lbl: femsOk ? `10-hr ${fm.station || 'RAWS'} FEMS daily min${fm.obsDate ? ` ${fm.obsDate}` : ''} (criterion ≤ ${RF_10HR}%)`
+                  : `10-hr fuels (criterion ≤ ${RF_10HR}%)` },
+    { id:'rfRH', val: wx.rh, ok: v => v <= RF_RH, fmt: v => `${v}%`, none: 'no data',
+      lbl: wx.rh != null ? `RH now ${wx.rh}% (criterion is afternoon min ≤ ${RF_RH}%)` : `RH (criterion is afternoon min ≤ ${RF_RH}%)` },
+    { id:'rfWind', val: wx.wind, ok: v => v >= RF_WIND, fmt: v => `${v} mph`, none: 'no data',
+      lbl: wx.wind != null ? `Wind now ${wx.wind} mph at ${wsrc?.id || 'airport'} 10 m (criterion 20-ft ≥ ${RF_WIND} mph)`
+                           : `Wind (criterion 20-ft ≥ ${RF_WIND} mph)` },
   ];
   let met = 0, known = 0;
   for (const r of rows) {
@@ -87,8 +101,10 @@ function renderRedFlag() {
     if (has) known++;
     if (hit) met++;
     el.classList.toggle('met', hit);
-    el.querySelector('.rfmark').textContent = !has ? '?' : hit ? '✓' : '✗';
-    el.querySelector('.rfval').textContent  = has ? r.fmt(r.val) : 'no data';
+    // No data → no ✓/✗ at all (a "?" or ✗ would read as a check that was made)
+    el.querySelector('.rfmark').textContent = !has ? '' : hit ? '✓' : '✗';
+    el.querySelector('.rflbl').textContent  = r.lbl;
+    el.querySelector('.rfval').textContent  = has ? r.fmt(r.val) : r.none;
   }
   const sum = document.getElementById('rfSum'); if (!sum) return;
   const lead = known < 3 ? `${met} of 3 met (${3-known} unknown).` : `${met} of 3 met.`;
@@ -107,7 +123,7 @@ export function recalc() {
 
   const fl = document.getElementById('biFlame');
   if (fl) fl.textContent = state.fm.bi != null
-    ? `Rough guide: BI ÷ 10 ≈ ${Math.max(1, Math.round(state.fm.bi/10))} ft flames at the head of a fire in this station's reference fuels.`
+    ? `Rough guide: BI ÷ 10 ≈ ${(state.fm.bi/10).toFixed(1)} ft flames at the head of a fire — for NFDRS fuel model Y, not local litter.`
     : '';
   renderRedFlag();
 }

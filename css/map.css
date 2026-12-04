@@ -48,6 +48,8 @@ html.light .img-toggle-btn.act{background:rgba(30,40,60,.85);color:#fff;border-c
   padding:10px 13px;font-family:var(--mono);font-size:10px;color:var(--muted)}
 .legrow{display:flex;align-items:center;gap:7px;margin-bottom:4px}
 .legdot{width:10px;height:10px;border-radius:50%;flex-shrink:0}
+.fuel-leg-note{max-width:210px;margin-top:5px;font-size:9px;line-height:1.4;color:var(--amber)}
+#mapStatus.pinmode{color:var(--text);background:rgba(255,69,0,.12);border-bottom-color:var(--accent);font-size:11px}
 #mapStatus{font-family:var(--mono);font-size:10px;color:var(--muted);
   padding:6px 17px;border-bottom:1px solid var(--border);
   background:var(--s2)}

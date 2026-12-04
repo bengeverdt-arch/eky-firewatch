@@ -2,13 +2,14 @@
 import { kstate } from './state.js';
 import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal, API_V } from './util.js';
 import { loadHistory, renderHistory, renderHistoryError } from './history.js';
-import { setResponded, attachHold } from '../responded.js';
+import { setResponded, attachHold, HOLD_MS } from '../responded.js';
 import { mapSectionHTML, renderMapSection } from './mapbtn.js';
 
 // "✓ responded" — deliberately faint, press-and-hold only. Hidden if the log can't be reached.
 function renderResp(i) {
   const el = document.getElementById('kdResp');
   if (!el) return;
+  if (el.querySelector('.holding')) return;   // a press-and-hold is in progress — never pull it out from under the finger
   if (!kstate.respondedOk) { el.hidden = true; return; }
   const mark = kstate.responded.get(i.number);
   el.hidden = false;
@@ -42,13 +43,13 @@ async function fillHistory(i, keepOnError) {
   if (!el) return;
   const stillThisFire = () => document.getElementById('kdfDrawer').dataset.num === i.number;
   try {
-    const data = await loadHistory(i.number, API_V);
+    const { data, saved } = await loadHistory(i.number, API_V);
     const now = document.getElementById('kdHistory');
     if (now && stillThisFire()) {
       renderHistory(now, i, data);
-      // No fresh fire list right now → the offline helper may have answered with a stored copy
-      if (kstate.lastLoadError || kstate.fromSaved)
-        now.insertAdjacentHTML('beforeend', '<div class="kd-note km-bad">No signal — this history may be a saved copy.</div>');
+      // The offline helper (sw.js) answered with the copy it stored earlier (x-fw-saved header)
+      if (saved)
+        now.insertAdjacentHTML('beforeend', '<div class="kd-note km-bad">No signal — this history is a saved copy from earlier.</div>');
     }
   } catch (e) {
     const now = document.getElementById('kdHistory');
@@ -66,14 +67,31 @@ export function initDrawer({ close }) {
 
 export function isOpen() { return document.getElementById('kdfDrawer').classList.contains('open'); }
 
+// "12 mi NE of you" — also refreshed on its own as GPS moves you (updateDrawerDist)
+function distText(i) {
+  const gps = kstate.me.source === 'gps';
+  const from = gps ? 'you' : esc(kstate.me.label);
+  const old = gps && kstate.gpsOldFixAt != null ? ` (GPS fix ${Math.max(1, Math.round((Date.now() - kstate.gpsOldFixAt) / 60000))} min old)` : '';
+  return `${Math.round(i.dist)} mi ${cardinal(i.brg)} of ${from}${old}`;
+}
+export function updateDrawerDist(i) {
+  const el = document.getElementById('kdDist');
+  if (el && document.getElementById('kdfDrawer').dataset.num === i.number && Number.isFinite(i.dist)) el.innerHTML = distText(i);
+}
+
 export function openDrawer(i) {
   const c = i.inFeed ? statusColor(i.status) : statusColor('Out'); // left KDF's list → grey, not a live status color
   const d0 = document.getElementById('kdfDrawer');
   const sameFire = d0.classList.contains('open') && d0.dataset.num === i.number;
+  // Refresh of this fire's card while "✓ responded" is being held: redrawing would remove the button
+  // under the finger (its hold timer would still fire). Try again once the hold is over.
+  if (sameFire && d0.querySelector('.holding')) {
+    setTimeout(() => { if (isOpen() && d0.dataset.num === i.number) openDrawer(i); }, HOLD_MS + 300);
+    return;
+  }
   // Refreshing the fire already shown: keep its timeline in place so the drawer doesn't shrink/jump
   const prevHistory = sameFire ? document.getElementById('kdHistory')?.innerHTML : null;
   const radiusMi = i.radius ? Math.max(1, Math.round(i.radius / 1609)) : 3;
-  const from = kstate.me.source === 'gps' ? 'you' : esc(kstate.me.label);
   const d = document.getElementById('kdfDrawer');
   d.style.setProperty('--c', c);
   d.innerHTML = `
@@ -89,13 +107,12 @@ export function openDrawer(i) {
         ? `<span class="kpill" style="--c:${c}">${esc(i.status.toUpperCase())}</span>`
         : `<span class="kpill kpill-gone">LEFT KDF LIST</span> <span class="kpill kpill-gone">LAST: ${esc(i.status.toUpperCase())}</span>`}
       &nbsp;${esc(i.county || '—')} County · ${esc(i.branch || '—')} branch<br>
-      ${Math.round(i.dist)} mi ${cardinal(i.brg)} of ${from} · location approx. ±${radiusMi} mi
+      <span id="kdDist">${distText(i)}</span> · location approx. ±${radiusMi} mi
     </div>
-    ${mapSectionHTML()}
     <div class="kd-stats">
       <div class="kd-stat"><div class="k">SIZE</div><div class="v">${fmtAcres(i.size)}<small>${i.size != null ? 'ac' : ''}</small></div></div>
       <div class="kd-stat"><div class="k">CONTAINED</div><div class="v">${fmtNum(i.contained)}<small>${i.contained != null ? '%' : ''}</small></div></div>
-      <div class="kd-stat"><div class="k">RESOURCES</div><div class="v">${fmtNum(i.resources)}</div></div>
+      <div class="kd-stat"><div class="k">RESOURCES</div><div class="v">${fmtNum(i.resources)}</div><div class="kd-sub2">KDF count</div></div>
     </div>
     <div class="kd-sec"><h4>DETAILS</h4><div class="kd-kv">
       <span>Discovered</span><span>${fmtDT(i.discovered)} <em>(${ago(i.discovered)})</em></span>
@@ -104,6 +121,7 @@ export function openDrawer(i) {
       ${i.inFeed ? '' : `<span>Left KDF list</span><span>${fmtDT(i.droppedAt)}</span>`}
       <span>Agency</span><span>${esc((i.unit || '—').replace(/^KYKYS - /, ''))}</span>
     </div></div>
+    ${mapSectionHTML()}
     <div class="kd-sec" id="kdHistory"><h4><span>HISTORY</span></h4><div class="kd-note">Loading…</div></div>
     <div class="kd-foot">
       <a class="kd-link" href="https://kdf.firesponse.com/public/" target="_blank" rel="noopener">KDF OFFICIAL MAP ↗</a>

@@ -449,11 +449,22 @@ export const mapFileName = (fire, ext = 'pdf') =>
 // onProgress({ stage, done, total })  →  { file, sizeMB, missing, failed:[layer labels], secs }
 export async function buildFireMap(fire, { onProgress = () => {}, signal } = {}) {
   const t0 = performance.now();
+  // Phones pause downloads when the screen locks / the app goes to the background — that looks
+  // exactly like USGS not answering, so remember it and say so instead.
+  let wasHidden = document.hidden;
+  const onVis = () => { if (document.hidden) wasHidden = true; };
+  document.addEventListener('visibilitychange', onVis);
   const g = tileGrid(fire.lat, fire.lon);
   const overlaysWithin = startOverlays(g.bounds);                   // in parallel with tiles
-  const tiles = await fetchTiles(g, (done, total, pass) => onProgress({ stage: pass || 'tiles', done, total }), signal);
+  let tiles;
+  try {
+    tiles = await fetchTiles(g, (done, total, pass) => onProgress({ stage: pass || 'tiles', done, total }), signal);
+  } finally { document.removeEventListener('visibilitychange', onVis); }
   const missing = tiles.filter(t => !t.bytes).length;
-  if (missing > tiles.length * 0.25) throw new Error(`USGS map server not answering (${missing}/${tiles.length} pieces missing)`);
+  if (missing > tiles.length * 0.25) {
+    if (wasHidden) throw new Error('Phone screen locked or app in background — keep the screen on and try again');
+    throw new Error(`USGS map server not answering (${missing}/${tiles.length} pieces missing)`);
+  }
   onProgress({ stage: 'overlays' });
   const overlays = await overlaysWithin(OVERLAY_WAIT_MS);
   onProgress({ stage: 'pdf' });

@@ -14,6 +14,8 @@ export const kstate = {
   meta: null,             // meta block from the last good /kdf response
   lastLoadOk: null,       // Date of last successful /kdf fetch
   lastLoadError: null,    // message if the most recent fetch failed
+  lastLoadNet: false,     // …and it failed for lack of connection (network error / timeout)
+  gpsOldFixAt: null,      // ms: "you" is a saved earlier GPS fix from then, no live fix yet (null = live)
   me: { ...DEFAULT_LOC }, // { lat, lon, label, source: 'default' | 'gps' }
   selected: null,         // incident number shown in the drawer
   filters: loadFilters(), // statuses shown

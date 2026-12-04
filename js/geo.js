@@ -8,7 +8,15 @@ import { gpsPrefOn, setGpsPref, renderGpsBtn } from './gpsbtn.js';
 
 let gpsFail = null;   // 'blocked' | 'nofix' | null — why the last GPS attempt failed
 let gpsAcc  = null;   // accuracy (m) of the last GPS fix
-function gpsButton(stateName) { renderGpsBtn(document.getElementById('gpsBtn'), stateName, gpsAcc); }
+// updating: a recent (≤ 30 min) cached fix is in use while a fresh fix is still pending
+function gpsButton(stateName, updating = false) {
+  const el = document.getElementById('gpsBtn');
+  renderGpsBtn(el, stateName, gpsAcc);
+  if (el && updating && stateName === 'on') {
+    el.textContent = el.dataset.compact === '1' ? '◉ GPS…' : '◉ GPS · updating…';
+    el.title = 'Using your last GPS fix (under 30 min old) while a fresh fix comes in. Tap to turn GPS off.';
+  }
+}
 
 // Last good GPS fix, so the page can load data immediately instead of waiting up to 10 s for
 // a fresh fix. A fresh fix is then taken in the background (refineGps).
@@ -127,7 +135,7 @@ export async function resolveLocation() {
     }
   }
   if (!loc) loc = DEFAULT_LOC;
-  gpsButton(src === 'manual' ? 'pin' : src === 'gps' ? 'on' : !gpsPrefOn() ? 'off' : (gpsFail || 'nofix'));
+  gpsButton(src === 'manual' ? 'pin' : src === 'gps' ? 'on' : !gpsPrefOn() ? 'off' : (gpsFail || 'nofix'), refine);
 
   state.LAT = loc.lat;
   state.LON = loc.lon;
@@ -139,8 +147,10 @@ export async function resolveLocation() {
   const moved = !state.located || src !== prev.src ||
     haverMi(prev.lat, prev.lon, state.LAT, state.LON) > 0.5;
   state.located = true;
-  if (moved) await selectRaws();
-  return { refine };
+  // Not awaited: the elevation lookup can take 2–8 s and only the FEMS station choice needs it.
+  // loadAll starts NWS / forecast / alerts now and waits on rawsReady only before FEMS.
+  const rawsReady = moved ? selectRaws() : Promise.resolve();
+  return { refine, rawsReady };
 }
 
 // Background GPS check after a load that used the cached fix.

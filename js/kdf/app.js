@@ -1,9 +1,9 @@
 // ── KDF FIRES page: entry point ──
 import { kstate, saveFilters } from './state.js';
 import { ONGOING, DEFAULT_LOC, API_V, fetchJSON, toDate, distMi, bearing, minutesSince, ago, fmtTime, esc, store } from './util.js';
-import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyTo, toggleFirms, togglePerim } from './map.js';
-import { initList, renderChips, renderList, sortedVisible, setListOpen } from './list.js';
-import { initDrawer, openDrawer, closeDrawerEl, isOpen } from './drawer.js';
+import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyTo, toggleFirms } from './map.js';
+import { initList, renderChips, renderList, renderFrom, sortedVisible, setListOpen } from './list.js';
+import { initDrawer, openDrawer, closeDrawerEl, isOpen, updateDrawerDist } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
@@ -54,7 +54,9 @@ async function renderMaps() {
   el.hidden = false;
   el.innerHTML = (maps.length ? '✓ MAPS ON THIS PHONE: ' + maps.map(m => {
     const i = kstate.incidents.find(x => x.number === m.number);
-    return i ? `<button class="kmap-link" data-n="${esc(i.number)}">${esc(i.name)}</button>` : `<span>#${esc(m.number)}</span>`;
+    if (i) return `<button class="kmap-link" data-n="${esc(i.number)}">${esc(i.name)}</button>`;
+    // Fire not in the list on screen (left KDF's list / dropped fires hidden) → open its saved PDF directly
+    return `<a class="kmap-link" href="${esc(m.path)}" target="_blank">${esc(m.name || '#' + m.number)} (map)</a>`;
   }).join(' · ') : '') +
     (building ? `<span class="kmap-busy">${maps.length ? ' · ' : ''}⟳ building ${esc(building)} map…</span>` : '');
 }
@@ -66,8 +68,9 @@ function autoMaps(force) {
   const { lat, lon, source } = kstate.me;
   if (!force && autoAt && autoAt.source === source && distMi(autoAt.lat, autoAt.lon, lat, lon) < 2) return;
   autoAt = { lat, lon, source };
-  syncMaps({ incidents: kstate.incidents, me: kstate.me, fresh: !kstate.lastLoadError && !kstate.fromSaved && !!kstate.lastLoadOk })
-    .catch(() => {});
+  // fresh = the list on screen came over the network, without error, less than 5 min ago
+  const fresh = !kstate.lastLoadError && !kstate.fromSaved && !!kstate.lastLoadOk && minutesSince(kstate.lastLoadOk) < 5;
+  syncMaps({ incidents: kstate.incidents, me: kstate.me, fresh }).catch(() => {});
 }
 
 // ── Normalize one /kdf feature into what the UI uses ──
@@ -116,13 +119,16 @@ function render() {
 
 // En-route GPS fixes arrive ~1/s. Move "you" every fix, but only re-render the list/map when
 // you've moved a bit or every 10 s.
+// oldFixAt: time of a saved earlier fix used as a stand-in until a live one arrives (null = live fix)
 let lastRelocate = { lat: null, lon: null, t: 0 };
-function relocate(lat, lon) {
+function relocate(lat, lon, oldFixAt = null) {
   const wasGps = kstate.me.source === 'gps';
+  const wasOld = kstate.gpsOldFixAt != null;
   kstate.me = { lat, lon, label: 'you', source: 'gps' };
+  kstate.gpsOldFixAt = oldFixAt;
   const moved = !wasGps || lastRelocate.lat == null ? Infinity : distMi(lastRelocate.lat, lastRelocate.lon, lat, lon);
   drawMe();
-  if (moved > 0.05 || Date.now() - lastRelocate.t > 10000) {
+  if (moved > 0.05 || Date.now() - lastRelocate.t > 10000 || wasOld !== (oldFixAt != null)) {
     lastRelocate = { lat, lon, t: Date.now() };
     render();
     autoMaps(false);
@@ -130,6 +136,13 @@ function relocate(lat, lon) {
     withGeo();
     updateRoute();
   }
+  refreshDrawerDist();
+}
+// Open fire card: keep its "N mi NE of you" line in step with the moving GPS position
+function refreshDrawerDist() {
+  if (!kstate.selected || !isOpen()) return;
+  const i = kstate.incidents.find(x => x.number === kstate.selected);
+  if (i) updateDrawerDist(i);
 }
 
 // ── Health strip: the one place a broken connection or recorder becomes visible ──
@@ -154,21 +167,27 @@ function renderHealth() {
     set('warn', `Saved fire list from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)}) — checking for updates… · ${counts}`);
     return;
   }
-  // 1. This page can't reach the worker
+  // 1. This page can't get the list from the worker. "NO CONNECTION" only when it really is the
+  //    connection (network error / timeout); a worker or KDF problem says so with its reason.
   if (kstate.lastLoadError) {
+    const why = esc(kstate.lastLoadError);
     if (!kstate.lastLoadOk) {
-      set('bad', `Can't reach KDF data (${esc(kstate.lastLoadError)}). Retrying every 2 min.`);
+      set('bad', kstate.lastLoadNet ? `Can't reach KDF data (${why}). Retrying every 2 min.`
+                                    : `KDF data unavailable (${why}). Retrying every 2 min.`);
       return;
     }
     const pageMin = minutesSince(kstate.lastLoadOk);
     if (pageMin > DELAYED_MIN || !m || kstate.fromSaved) {   // a saved copy is never "current"
-      set('bad', `NO CONNECTION — showing KDF data from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)}). Retrying every 2 min. · ${counts}`);
+      const from = `showing KDF data from ${fmtTime(kstate.lastLoadOk)} (${ago(kstate.lastLoadOk)})`;
+      set('bad', `${kstate.lastLoadNet ? `NO CONNECTION — ${from}` : `KDF data unavailable (${why}) — ${from}`}. Retrying every 2 min. · ${counts}`);
       return;
     }
   }
   if (!m) { set('warn', 'Loading KDF data…'); return; }
 
-  const lostConn = kstate.lastLoadError ? `Connection lost — showing data from ${fmtTime(kstate.lastLoadOk)}. ` : '';
+  const lostConn = !kstate.lastLoadError ? ''
+    : kstate.lastLoadNet ? `Connection lost — showing data from ${fmtTime(kstate.lastLoadOk)}. `
+    : `KDF data unavailable (${esc(kstate.lastLoadError)}) — showing data from ${fmtTime(kstate.lastLoadOk)}. `;
   const lastOk = toDate(m.last_ok?.ran_at);
   const okMin = minutesSince(lastOk);
   const pollErr = m.last_poll && !m.last_poll.ok && m.last_poll.error ? ` (${esc(m.last_poll.error)})` : '';
@@ -203,12 +222,14 @@ async function load() {
     kstate.meta = d.meta || null;
     kstate.lastLoadOk = new Date();
     kstate.lastLoadError = null;
+    kstate.lastLoadNet = false;
     kstate.fromSaved = false;
     saveList(d);
     // Selected incident vanished from the list → close its drawer
     if (kstate.selected && !kstate.incidents.some(i => i.number === kstate.selected)) closeDrawer();
   } catch (e) {
     kstate.lastLoadError = e.message; // keep showing the previous incidents
+    kstate.lastLoadNet = !!e.network || navigator.onLine === false;
   } finally {
     loading = false;
   }
@@ -261,26 +282,44 @@ function savedPin() {
 }
 // ── GPS toggle (shared rule with the Weather page, see js/gpsbtn.js) ──
 let gpsWatch = null, gpsState = 'off', gpsAcc = null;
+// Position now in use (this watch) and the last fine (≤500 m) fix — decide whether a coarse fix may move "you"
+let gpsCur = null, gpsGood = null;
+const GOOD_M = 500, GOOD_STALE_MS = 2 * 60000;
 const gpsBtnEl = () => document.getElementById('gpsBtn');
 function setGpsState(s) { gpsState = s; kstate.gpsState = s; renderGpsBtn(gpsBtnEl(), s, gpsAcc); }
 
 function startGps() {
   if (!navigator.geolocation) { setGpsState('nofix'); return; }
   if (gpsWatch != null) return;
-  // Start from a recent fix (either page saves it) so distances are right immediately
+  gpsCur = gpsGood = null;
+  // Start from a recent fix (either page saves it) so distances are right immediately. Until a live
+  // fix arrives the distance lines say how old it is ("GPS fix 18 min old").
   try {
     const f = JSON.parse(store.get('fwLastGps') || 'null');
-    if (f && Date.now() - f.t < 30 * 60000) { gpsAcc = f.acc; relocate(f.lat, f.lon); setGpsState('on'); }
+    if (f && Date.now() - f.t < 30 * 60000) {
+      gpsAcc = f.acc; gpsCur = { lat: f.lat, lon: f.lon, acc: f.acc, t: f.t };
+      if (f.acc <= GOOD_M) gpsGood = gpsCur;
+      relocate(f.lat, f.lon, f.t); setGpsState('on');
+    }
   } catch { /* ignore */ }
   if (gpsState !== 'on') setGpsState('locating');
   gpsWatch = navigator.geolocation.watchPosition(p => {
-    gpsAcc = p.coords.accuracy;
+    const lat = p.coords.latitude, lon = p.coords.longitude, acc = p.coords.accuracy, now = Date.now();
     // A coarse cell fix (1–3 km, common in rural EKY with no Wi-Fi) is still far better than
-    // London — use it until a good fix exists; after that, ignore coarse ones so "you" doesn't jump.
-    if (!(gpsAcc <= 500) && kstate.me.source === 'gps') return;
-    store.set('fwLastGps', JSON.stringify({ lat: p.coords.latitude, lon: p.coords.longitude, acc: gpsAcc, t: Date.now() }));
+    // London. Once a fine fix exists, a coarse one is only used if it clearly says you've moved
+    // (farther away than both accuracies together) or the last fine fix is over 2 min old —
+    // otherwise "you" would freeze at the old spot while driving out of Wi-Fi/GPS coverage.
+    if (!(acc <= GOOD_M) && gpsCur) {
+      const apartM = distMi(gpsCur.lat, gpsCur.lon, lat, lon) * 1609.34;
+      const goodStale = !gpsGood || now - gpsGood.t > GOOD_STALE_MS;
+      if (!goodStale && !(apartM > (acc || 0) + (gpsCur.acc || 0))) return;
+    }
+    gpsAcc = acc;
+    gpsCur = { lat, lon, acc, t: now };
+    if (acc <= GOOD_M) gpsGood = gpsCur;
+    store.set('fwLastGps', JSON.stringify({ lat, lon, acc, t: now }));
     if (routeActive()) { setGpsState('on'); return; } // EN ROUTE's high-accuracy watch owns the position
-    relocate(p.coords.latitude, p.coords.longitude);
+    relocate(lat, lon);
     setGpsState('on');
   }, err => {
     if (err.code === 1) { stopGps(); setGpsState('blocked'); fallBack(); }
@@ -294,8 +333,10 @@ function stopGps() {
 // Not using GPS → saved pin, else London
 function fallBack() {
   kstate.me = savedPin() || { ...DEFAULT_LOC };
+  kstate.gpsOldFixAt = null;
   lastRelocate = { lat: null, lon: null, t: 0 }; // next GPS fix must re-render, even at the same spot
   drawMe(); render();
+  refreshDrawerDist();
   autoMaps(false);
 }
 
@@ -343,6 +384,7 @@ function applyTheme(light) {
 function tick() {
   document.getElementById('clk').textContent = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
   renderHealth(); // keep "checked N min ago" honest between loads
+  if (kstate.gpsOldFixAt != null) { renderFrom(); refreshDrawerDist(); } // "GPS fix N min old" keeps counting
 }
 
 // ── Boot ──
@@ -351,7 +393,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   if (store.get('fwTheme') === 'light') document.documentElement.classList.add('light');
   document.getElementById('gpsBtn').addEventListener('click', toggleGps);
   document.getElementById('bFirms').addEventListener('click', e => toggleFirms(e.currentTarget));
-  document.getElementById('bPerim').addEventListener('click', e => togglePerim(e.currentTarget));
   document.getElementById('bImg').addEventListener('click', e => toggleImagery(e.currentTarget));
   document.getElementById('bFit').addEventListener('click', () => fitAll(sortedVisible()));
   // Phone: layer buttons live behind one "☰ LAYERS" button (frees two rows of map)
@@ -363,6 +404,17 @@ window.addEventListener('DOMContentLoaded', async () => {
   });
   const closeLayers = () => { layers.classList.remove('open'); layersBtn.setAttribute('aria-expanded', 'false'); };
   layers.addEventListener('click', closeLayers);           // picking a layer closes the menu
+  // Map key: phone → "? KEY" button opens it (hidden otherwise); desktop → always shown, "?" adds
+  // what each status means. Same .open class either way.
+  const legend = document.getElementById('kdfLegend'), keyBtn = document.getElementById('bKey'), keyX = document.getElementById('bKeyX');
+  const setKey = open => {
+    legend.classList.toggle('open', open);
+    document.body.classList.toggle('kdf-key-open', open);
+    for (const b of [keyBtn, keyX]) b.setAttribute('aria-expanded', String(open));
+    keyX.textContent = open ? '✕' : '?';
+  };
+  keyBtn.addEventListener('click', e => { e.stopPropagation(); setKey(!legend.classList.contains('open')); });
+  keyX.addEventListener('click', e => { e.stopPropagation(); setKey(!legend.classList.contains('open')); });
   document.addEventListener('click', e => { if (!e.target.closest('#kdfLayers, #bLayers')) closeLayers(); });
   const dropped = document.getElementById('kdfDropped');
   dropped.checked = kstate.showDropped;

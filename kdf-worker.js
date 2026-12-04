@@ -29,6 +29,7 @@ const FETCH_TIMEOUT_MS = 20000;
 const RETRY_WAITS_MS   = [0, 2000, 6000];                     // 3 attempts
 const POLL_LOG_KEEP_DAYS = 30;
 const STALE_AFTER_MIN    = 20; // /kdf serves the DB only if a poll succeeded this recently
+const MIN_POLL_GAP_MS    = 4 * 60e3; // cron is every 5 min; a poll closer than this to the last is a duplicate
 
 // Fields that define a "change". Anything else (raw_json, source_updated_at…) is refreshed
 // silently without creating an event.
@@ -203,6 +204,14 @@ export async function pollKDF(env) {
     if (!env.DB) throw new Error('D1 binding "DB" is not configured in wrangler.toml');
     const db = env.DB;
 
+    // A second cron (duplicate deploy/trigger) firing seconds after the first: do nothing, log
+    // nothing. Polls are meant to be 5 min apart, so anything under MIN_POLL_GAP_MS is a duplicate.
+    const lastPoll = await db.prepare(`SELECT ran_at FROM kdf_poll_log ORDER BY id DESC LIMIT 1`).first();
+    if (lastPoll && t0 - Date.parse(lastPoll.ran_at) < MIN_POLL_GAP_MS) {
+      console.log(`[KDF] skip: last poll ${Math.round((t0 - Date.parse(lastPoll.ran_at)) / 1000)}s ago (duplicate trigger)`);
+      return { ok: true, skipped: 'duplicate', last_poll_at: lastPoll.ran_at };
+    }
+
     const { records, total, skipped, skippedNumbers, duplicates } = await fetchKdfFeed();
     log.feed_count = total;
     log.valid_count = records.length;
@@ -294,14 +303,24 @@ export async function pollKDF(env) {
     const inFeedNow = new Set([...nums, ...skippedNumbers]);
     const gone = rows.filter(r => r.in_feed === 1 && !inFeedNow.has(r.number));
     let skipDrops = false;
-    if (total === 0 && gone.length) {
-      // An empty feed could be a KDF glitch. Only accept "everything is gone" if the
-      // previous successful poll also saw an empty feed.
+    const inFeedBefore = rows.filter(r => r.in_feed === 1).length;
+    const emptyFeed = total === 0 && gone.length > 0;
+    // More than half of the in-feed incidents (and at least 3) vanishing at once looks like a
+    // truncated/partial KDF response rather than that many fires closing in 5 minutes.
+    const bigDrop = !emptyFeed && gone.length >= 3 && gone.length > 0.5 * inFeedBefore;
+    if (emptyFeed || bigDrop) {
+      // Could be a KDF glitch. Only accept the drops if the previous successful poll — run at least
+      // MIN_POLL_GAP_MS earlier, so a near-simultaneous duplicate can't confirm it — already saw a
+      // feed this small (for an empty feed: also empty).
       const lastOk = await db.prepare(
-        `SELECT feed_count FROM kdf_poll_log WHERE ok = 1 ORDER BY id DESC LIMIT 1`).first();
-      if (!lastOk || lastOk.feed_count !== 0) {
+        `SELECT ran_at, feed_count FROM kdf_poll_log WHERE ok = 1 ORDER BY id DESC LIMIT 1`).first();
+      const confirmed = lastOk && lastOk.feed_count != null && lastOk.feed_count <= total &&
+                        t0 - Date.parse(lastOk.ran_at) >= MIN_POLL_GAP_MS;
+      if (!confirmed) {
         skipDrops = true;
-        notes.push(`feed empty — holding ${gone.length} drop(s) until confirmed by next poll`);
+        notes.push(emptyFeed
+          ? `feed empty — holding ${gone.length} drop(s) until confirmed by next poll`
+          : `partial feed? ${gone.length} of ${inFeedBefore} in-feed incidents missing (feed ${total}) — holding drops until confirmed by next poll`);
       }
     }
     if (!skipDrops) {

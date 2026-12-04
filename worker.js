@@ -8,9 +8,7 @@
  *  GET /fems?station=      → Dead fuel moisture + NFDRS from RAWS (latest obs + FEMS forecast)
  *  GET /forecast?lat=&lon= → NWS 5-day fire weather forecast
  *  GET /alerts?lat=&lon=   → Active NWS fire weather alerts
- *  GET /fires              → Active fire incidents (NIFC IRWIN)
  *  GET /firms              → NASA FIRMS VIIRS thermal hotspots
- *  GET /perimeters         → Fire perimeters year-to-date (NIFC WFIGS)
  *  GET /fire-brief?lat=&lon= → NWS FWF text product, filtered to the location's fire wx zone
  *  GET /fems-clim?station=&date= → 20-yr ERC/BI history for ±15 days around date
  *  GET /fm-stations?stations=a,b → Dead FM obs + FEMS forecast for many RAWS at once
@@ -28,8 +26,16 @@
 import { pollKDF, handleKdf, handleKdfIncident, handleKdfHealth, handleKdfResponded } from './kdf-worker.js';
 import { handleMapdata } from './mapdata-worker.js';
 
-// Routes that must never be served from / written to the edge cache (they change on user action)
-const NO_CACHE = new Set(['/kdf/responded']);
+// Routes that must never be served from / written to the edge cache (they change on user action,
+// or are a live check). Only routes listed in CACHE_TTL are ever cached — unknown paths aren't.
+const NO_CACHE = new Set(['/kdf/responded', '/health']);
+
+// Routes that take ?lat=&lon= — validated and rounded before the cache key is formed
+const COORD_ROUTES = new Set(['/nws', '/forecast', '/alerts', '/fire-brief']);
+
+const UPSTREAM_TIMEOUT_MS = 10000;
+const OBS_MAX_AGE_MS      = 2 * 3600e3; // /nws ignores observations older than 2 h
+const MAX_STATION_MI      = 25;         // /nws never uses a station (NWS or METAR) farther than this
 
 const DEFAULT_LAT = 37.129;
 const DEFAULT_LON = -84.083;
@@ -46,14 +52,42 @@ function json(data, status = 200) {
   return new Response(JSON.stringify(data), { status, headers: CORS });
 }
 
-function err(message, detail = '', status = 500) {
+// Default 502: nearly every err() here is "an upstream source failed". Never put raw upstream
+// bodies in detail — a short reason (e.g. "HTTP 503") only.
+function err(message, detail = '', status = 502) {
   return json({ error: true, message, detail }, status);
+}
+
+// Every upstream fetch goes through this so a hung source can't hold the request open.
+// A timeout rejects with a TimeoutError, which the router turns into a 504.
+function upstream(resource, init = {}) {
+  return fetch(resource, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+}
+
+// Validate ?lat=&lon= and round to 3 decimals (~100 m) in place, so GPS jitter shares one
+// cache entry. Missing → default location (unchanged). Returns an error string, or null if OK.
+function normCoords(url) {
+  for (const [k, max] of [['lat', 90], ['lon', 180]]) {
+    const raw = url.searchParams.get(k);
+    if (raw == null || raw.trim() === '') { url.searchParams.delete(k); continue; }
+    const v = Number(raw);
+    if (!Number.isFinite(v) || Math.abs(v) > max) return `${k} must be a number between -${max} and ${max}`;
+    url.searchParams.set(k, String(Math.round(v * 1000) / 1000));
+  }
+  return null;
 }
 
 function getCoords(url) {
   const lat = parseFloat(url.searchParams.get('lat')) || DEFAULT_LAT;
   const lon = parseFloat(url.searchParams.get('lon')) || DEFAULT_LON;
   return { lat, lon };
+}
+
+// RAWS station id for /fems and /fems-clim: one station, digits only. Missing → London default.
+function getStation(url) {
+  const s = (url.searchParams.get('station') ?? '').trim();
+  if (s === '') return '157201';
+  return /^\d{3,8}$/.test(s) ? s : null;
 }
 
 // Haversine distance in miles
@@ -106,9 +140,7 @@ const CACHE_TTL = {
   '/fems':       480,   // 8 min
   '/forecast':   1800,  // 30 min
   '/alerts':     300,   // 5 min
-  '/fires':      600,   // 10 min
   '/firms':      600,   // 10 min
-  '/perimeters': 1800,  // 30 min - perimeters change slowly
   '/fire-brief':  1800,  // 30 min
   '/fems-clim':   86400, // 24 hr - history only changes once a year
   '/fm-stations': 1800,  // 30 min - FEMS daily obs + forecast
@@ -130,9 +162,14 @@ export default {
       return new Response(null, { headers: CORS });
     }
 
+    if (COORD_ROUTES.has(url.pathname)) {
+      const bad = normCoords(url);
+      if (bad) return err('Invalid location', bad, 400);
+    }
+
     const cache    = caches.default;
     const cacheKey = new Request(url.toString());
-    const cacheable = request.method === 'GET' && !NO_CACHE.has(url.pathname);
+    const cacheable = request.method === 'GET' && !NO_CACHE.has(url.pathname) && url.pathname in CACHE_TTL;
     const cached   = cacheable ? await cache.match(cacheKey) : null;
     if (cached) {
       const resp = new Response(cached.body, cached);
@@ -147,9 +184,7 @@ export default {
         case '/fems':       response = await handleFEMS(url);       break;
         case '/forecast':   response = await handleForecast(url);   break;
         case '/alerts':     response = await handleAlerts(url);     break;
-        case '/fires':      response = await handleFires();         break;
         case '/firms':      response = await handleFIRMS();         break;
-        case '/perimeters': response = await handlePerimeters();    break;
         case '/fire-brief':  response = await handleFireBrief(url);   break;
         case '/fems-clim':   response = await handleFemsClim(url);   break;
         case '/fm-stations': response = await handleFmStations(url); break;
@@ -163,13 +198,20 @@ export default {
         default:
           response = json({
             name: 'EKY Fire Watch API', version: '2.4',
-            endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/fires', '/firms', '/perimeters', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
+            endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/firms', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
           });
       }
     } catch (e) {
-      response = err('Unhandled server error', e.message);
+      // Thrown errors here are almost always an upstream fetch/parse failing. e.message can quote
+      // the upstream body (JSON parse errors do), so only the error name goes back to the client.
+      console.error(`[${url.pathname}] ${e.name}: ${e.message}`);
+      // (AbortError too: some runtimes report an AbortSignal.timeout() that way; nothing else aborts)
+      response = (e.name === 'TimeoutError' || e.name === 'AbortError')
+        ? err('Upstream source timed out', `no answer in ${UPSTREAM_TIMEOUT_MS / 1000}s`, 504)
+        : err('Upstream request failed', e.name || 'Error', 502);
     }
 
+    // Only clean 200s are cached — errors (400/404/502/504…) are never stored
     if (response.status === 200 && cacheable) {
       const ttl     = CACHE_TTL[url.pathname] || 480;
       const toCache = response.clone();
@@ -198,7 +240,7 @@ async function handleNWS(url) {
   const { lat, lon } = getCoords(url);
 
   // Step 1: NWS grid → nearest observation stations list
-  const ptRes = await fetch(`https://api.weather.gov/points/${lat},${lon}`,
+  const ptRes = await upstream(`https://api.weather.gov/points/${lat},${lon}`,
     { headers: { 'User-Agent': NWS_UA } });
   if (!ptRes.ok) return err('NWS points lookup failed', `HTTP ${ptRes.status}`);
   const ptData = await ptRes.json();
@@ -206,7 +248,7 @@ async function handleNWS(url) {
   const stationsUrl = ptData?.properties?.observationStations;
   if (!stationsUrl) return err('No observation stations URL from NWS');
 
-  const stRes = await fetch(stationsUrl, { headers: { 'User-Agent': NWS_UA } });
+  const stRes = await upstream(stationsUrl, { headers: { 'User-Agent': NWS_UA } });
   if (!stRes.ok) return err('NWS stations list failed', `HTTP ${stRes.status}`);
   const stData = await stRes.json();
 
@@ -227,7 +269,7 @@ async function handleNWS(url) {
   // Step 3: Fetch all observations in parallel
   const obsResults = await Promise.allSettled(
     stationMeta.map(s =>
-      fetch(`https://api.weather.gov/stations/${s.id}/observations/latest`,
+      upstream(`https://api.weather.gov/stations/${s.id}/observations/latest`,
         { headers: { 'User-Agent': NWS_UA } })
         .then(r => r.ok ? r.json() : null)
         .then(d => ({ ...s, obs: d?.properties ?? null }))
@@ -235,20 +277,25 @@ async function handleNWS(url) {
     )
   );
 
-  // Keep only fulfilled results with actual obs, sort by distance
-  const stations = obsResults
-    .filter(r => r.status === 'fulfilled' && r.value.obs != null)
+  // Keep only fulfilled results with a recent obs (≤ 2 h old), sort by distance.
+  // A station whose "latest" is hours old must not stand in for current conditions.
+  const fresh = t => { const ms = Date.parse(t); return Number.isFinite(ms) && Date.now() - ms <= OBS_MAX_AGE_MS; };
+  const freshObs = obsResults
+    .filter(r => r.status === 'fulfilled' && r.value.obs != null && fresh(r.value.obs.timestamp))
     .map(r => r.value)
     .sort((a, b) => a.distMi - b.distMi);
+  // Distance cap: a reading from > MAX_STATION_MI away is not used. The far ones are kept only to
+  // tell the client *why* a value is missing (response field `capped`).
+  const stations    = freshObs.filter(s => s.distMi <= MAX_STATION_MI);
+  const farStations = freshObs.filter(s => s.distMi >  MAX_STATION_MI);
+  const farHas      = new Set(); // params some station beyond the cap could have supplied
 
-  if (!stations.length) return err('No valid observations returned from NWS stations');
-
-  // Step 4: Per-parameter best value - closest station with non-null reading
+  // Step 4: Per-parameter best value - closest station with non-null reading.
+  // Gust is not picked independently: it comes from the station that supplied wind (below).
   const extractors = {
     temp:    obs => C2F(obs?.temperature?.value),
     rh:      obs => obs?.relativeHumidity?.value != null ? Math.round(obs.relativeHumidity.value) : null,
     wind:    obs => nwsSpeed2mph(obs?.windSpeed),
-    gust:    obs => nwsSpeed2mph(obs?.windGust),
     dew:     obs => C2F(obs?.dewpoint?.value),
     precip:  obs => nwsPrecip2in(obs?.precipitationLastHour),
     windDir: obs => obs?.windDirection?.value ?? null,
@@ -256,6 +303,7 @@ async function handleNWS(url) {
 
   const composite = {};
   const sources   = {};
+  let windStation = null;
 
   for (const [param, extract] of Object.entries(extractors)) {
     for (const s of stations) {
@@ -269,49 +317,73 @@ async function handleNWS(url) {
           source: 'NWS',
           time:   s.obs?.timestamp ?? null,
         };
+        if (param === 'wind') windStation = s;
         break;
       }
     }
-    if (composite[param] == null) composite[param] = null;
+    if (composite[param] == null) {
+      composite[param] = null;
+      if (farStations.some(s => extract(s.obs) != null)) farHas.add(param);
+    }
   }
+
+  // Gust only from the station that supplied wind. No gust there → null ("no gusts"), never a
+  // gust borrowed from a farther station paired with a calmer near one.
+  composite.gust = windStation ? nwsSpeed2mph(windStation.obs?.windGust) : null;
+  if (composite.gust != null) sources.gust = { ...sources.wind };
 
   // Step 5: METAR fallback for any still-null key params
   const stillMissing = ['temp', 'rh', 'wind'].some(p => composite[p] == null);
   if (stillMissing) {
     const ids = stationMeta.slice(0, 5).map(s => s.id).join(',');
     try {
-      const mRes = await fetch(
+      const mRes = await upstream(
         `https://aviationweather.gov/api/data/metar?ids=${ids}&format=json&hours=3`
       );
       if (mRes.ok) {
         const metars = await mRes.json();
+        // aviationweather.gov JSON (checked 2026-12-04): icaoId, name, obsTime (epoch s), lat, lon,
+        // temp/dewp (°C), wspd/wgst (kt; wgst absent when no gust), wdir. hours=3 → several per station.
+        const mTime = m => m.obsTime ? m.obsTime * 1000 : Date.parse(m.reportTime);
         const sorted = (Array.isArray(metars) ? metars : [])
+          .filter(m => Date.now() - mTime(m) <= OBS_MAX_AGE_MS)
           .map(m => {
             const mLat = m.lat ?? m.latitude;
             const mLon = m.lon ?? m.longitude;
             return { ...m, _dist: (mLat != null && mLon != null) ? haverDist(lat, lon, mLat, mLon) : 999 };
           })
-          .sort((a, b) => a._dist - b._dist);
+          .filter(m => {
+            if (m._dist <= MAX_STATION_MI) return true;
+            if (m.temp != null) farHas.add('temp').add('dew').add('rh');
+            if (m.wspd != null) farHas.add('wind');
+            return false;
+          })
+          .sort((a, b) => a._dist - b._dist || mTime(b) - mTime(a)); // nearest, then newest
 
         for (const m of sorted) {
           const vals = {
             temp:    C2F(m.temp),
             rh:      rhFromTD(m.temp, m.dewp),
             wind:    kt2mph(m.wspd),
-            gust:    kt2mph(m.wgst),
             dew:     C2F(m.dewp),
             windDir: typeof m.wdir === 'number' ? m.wdir : null,
+          };
+          const src = {
+            id:     m.icaoId || m.id || m.stationId,
+            name:   m.name || m.site || m.icaoId,
+            distMi: Math.round(m._dist * 10) / 10,
+            source: 'METAR',
+            time:   m.obsTime ? new Date(m.obsTime * 1000).toISOString() : (m.reportTime ?? null),
           };
           for (const [param, v] of Object.entries(vals)) {
             if (composite[param] == null && v != null) {
               composite[param] = v;
-              sources[param]   = {
-                id:     m.id || m.stationId,
-                name:   m.site || m.name || m.id,
-                distMi: Math.round(m._dist * 10) / 10,
-                source: 'METAR',
-                time:   m.obsTime ? new Date(m.obsTime * 1000).toISOString() : (m.reportTime ?? null),
-              };
+              sources[param]   = { ...src };
+              // Gust from this same report only (wgst missing → no gusts)
+              if (param === 'wind') {
+                composite.gust = kt2mph(m.wgst);
+                if (composite.gust != null) sources.gust = { ...src };
+              }
             }
           }
         }
@@ -319,13 +391,22 @@ async function handleNWS(url) {
     } catch (_) { /* METAR fallback - silent fail, NWS data is primary */ }
   }
 
-  const primary = sources.temp ?? { id: stations[0].id, name: stations[0].name };
+  // Every station within the cap stale/missing and no usable METAR → nothing current to show
+  if (!stations.length && !Object.keys(sources).length)
+    return err('No recent observations near location', `no station within ${MAX_STATION_MI} mi reported in the last 2 h`);
+
+  // Params left null only because the nearest reporting station is beyond the cap. Gust follows wind.
+  const capped = ['temp', 'rh', 'wind', 'dew', 'precip', 'windDir']
+    .filter(p => composite[p] == null && farHas.has(p));
+  if (capped.includes('wind')) capped.splice(capped.indexOf('wind') + 1, 0, 'gust');
+
+  const primary = sources.temp ?? (stations[0] ? { id: stations[0].id, name: stations[0].name } : sources.wind ?? Object.values(sources)[0]);
 
   return json({
     station:    { id: primary.id, name: primary.name },
     // Oldest time among the values actually shown — not just the nearest station's
     timestamp:  Object.values(sources).map(s => s.time).filter(Boolean)
-                  .sort((a, b) => new Date(a) - new Date(b))[0] ?? stations[0].obs?.timestamp,
+                  .sort((a, b) => new Date(a) - new Date(b))[0] ?? stations[0]?.obs?.timestamp,
     temp:       composite.temp,
     rh:         composite.rh,
     wind:       composite.wind,
@@ -333,10 +414,12 @@ async function handleNWS(url) {
     windDir:    composite.windDir,
     dew:        composite.dew,
     precip:     composite.precip,
-    pressure:   stations[0].obs?.barometricPressure?.value,
-    visibility: stations[0].obs?.visibility?.value,
-    rawText:    stations[0].obs?.rawMessage,
+    pressure:   stations[0]?.obs?.barometricPressure?.value,
+    visibility: stations[0]?.obs?.visibility?.value,
+    rawText:    stations[0]?.obs?.rawMessage,
     sources,   // per-parameter source: {id, name, distMi, source}
+    capped,    // params null because no station within capMi had them (e.g. ['wind','gust'])
+    capMi:      MAX_STATION_MI,
   });
 }
 
@@ -344,7 +427,8 @@ async function handleNWS(url) {
 // FEMS RAWS - DEAD FUEL MOISTURE + NFDRS
 // ─────────────────────────────────────────────
 async function handleFEMS(url) {
-  const station = url.searchParams.get('station') || '157201';
+  const station = getStation(url);
+  if (!station) return err('Invalid station', 'one RAWS station id, digits only', 400);
   const now     = new Date();
   const start   = new Date(now.getTime() - 14 * 86400000).toISOString().slice(0, 10);
   // dataset=all returns observed rows (NFDRType "O") plus FEMS-predicted rows ("F")
@@ -352,7 +436,7 @@ async function handleFEMS(url) {
   const fEnd    = new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10);
   const apiUrl  = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${start}&endDate=${fEnd}&dataFormat=csv&stationIds=${station}&fuelModels=Y`;
 
-  const res = await fetch(apiUrl);
+  const res = await upstream(apiUrl);
   if (!res.ok) return err('FEMS fetch failed', `HTTP ${res.status}`);
 
   const csv = await res.text();
@@ -363,6 +447,10 @@ async function handleFEMS(url) {
 
   const header = lines[0].replace(/"/g, '').split(',').map(h => h.trim());
   const ci     = name => header.findIndex(h => h === name);
+  // Text column by header name; falls back to the old fixed position if FEMS renames it
+  const colOr  = (name, fallback) => { const i = ci(name); return i >= 0 ? i : fallback; };
+  const nameIdx = colOr('StationName', 0);
+  const dateIdx = colOr('ObservationTime', 1);
 
   const rows    = lines.slice(1).map(l => l.replace(/"/g, '').split(','));
   const typeIdx = ci('NFDRType');
@@ -393,7 +481,7 @@ async function handleFEMS(url) {
   const forecast = rows
     .filter(r => typeOf(r) === 'F' && hasData(r))
     .map(r => ({
-      date:   r[1]?.trim() || '',
+      date:   r[dateIdx]?.trim() || '',
       fm1:    r1(numAt(r, '1HrFM')),
       fm10:   r1(numAt(r, '10HrFM')),
       fm100:  r1(numAt(r, '100HrFM')),
@@ -407,9 +495,9 @@ async function handleFEMS(url) {
 
   return json({
     forecast,
-    stationName: row[0]?.trim() || 'Unknown',
+    stationName: row[nameIdx]?.trim() || 'Unknown',
     stationId:   station,
-    obsDate:     row[1]?.trim() || '',
+    obsDate:     row[dateIdx]?.trim() || '',
     header,
     fm1hr:    getV('1HrFM'),
     fm10hr:   getV('10HrFM'),
@@ -430,7 +518,7 @@ async function handleFEMS(url) {
 async function handleForecast(url) {
   const { lat, lon } = getCoords(url);
 
-  const ptRes = await fetch(`https://api.weather.gov/points/${lat},${lon}`,
+  const ptRes = await upstream(`https://api.weather.gov/points/${lat},${lon}`,
     { headers: { 'User-Agent': NWS_UA } });
   if (!ptRes.ok) return err('NWS points failed for forecast', `HTTP ${ptRes.status}`);
   const ptData = await ptRes.json();
@@ -440,8 +528,8 @@ async function handleForecast(url) {
   if (!fcstUrl) return err('No forecast URL from NWS');
 
   const [fcRes, hrRes] = await Promise.all([
-    fetch(fcstUrl,   { headers: { 'User-Agent': NWS_UA } }),
-    hourlyUrl ? fetch(hourlyUrl, { headers: { 'User-Agent': NWS_UA } }) : Promise.resolve(null),
+    upstream(fcstUrl,   { headers: { 'User-Agent': NWS_UA } }),
+    hourlyUrl ? upstream(hourlyUrl, { headers: { 'User-Agent': NWS_UA } }).catch(() => null) : Promise.resolve(null),
   ]);
   if (!fcRes.ok) return err('NWS forecast fetch failed', `HTTP ${fcRes.status}`);
   const fcData = await fcRes.json();
@@ -449,7 +537,7 @@ async function handleForecast(url) {
   // Build a date→minRH map from hourly periods (afternoon window = peak fire weather)
   const hourlyRH = new Map();
   if (hrRes?.ok) {
-    const hrData = await hrRes.json();
+    const hrData = await hrRes.json().catch(() => null); // hourly is optional — never fail the forecast
     for (const p of (hrData?.properties?.periods || [])) {
       const date = p.startTime.slice(0, 10);
       const hour = new Date(p.startTime).getUTCHours();
@@ -487,6 +575,8 @@ async function handleForecast(url) {
         rh:         p.relativeHumidity?.value ?? null,
         precip:     p.probabilityOfPrecipitation?.value ?? null,
         shortFcast: p.shortForecast,
+        periodName: p.name,       // NWS period this day's values came from ("Tonight", "Friday"…)
+        isDaytime:  !!p.isDaytime,
       });
     } else {
       const existing = dayMap.get(date);
@@ -503,6 +593,8 @@ async function handleForecast(url) {
           rh:         p.relativeHumidity?.value ?? null,
           precip:     p.probabilityOfPrecipitation?.value ?? null,
           shortFcast: p.shortForecast,
+          periodName: p.name,       // NWS period this day's values came from ("Tonight", "Friday"…)
+          isDaytime:  !!p.isDaytime,
         });
       }
     }
@@ -517,34 +609,28 @@ async function handleForecast(url) {
 
   const days = [...dayMap.values()].slice(0, 5);
 
-  // Simple trend analysis for fire weather
-  const rhVals  = days.map(d => d.rh).filter(v => v != null);
-  const wndVals = days.map(d => d.wind).filter(v => v != null);
-  let trend = 'Fire weather conditions relatively stable over the forecast period.';
-
-  if (rhVals.length >= 2) {
-    const rhDelta  = rhVals[rhVals.length - 1] - rhVals[0];
-    const worstRH  = Math.min(...rhVals);
-    const wndDelta = wndVals.length >= 2 ? wndVals[wndVals.length - 1] - wndVals[0] : 0;
-
-    const maxWnd   = wndVals.length ? Math.max(...wndVals) : 0;
-
-    // "Increasing winds" only counts once wind is strong enough to matter (≥12 mph)
-    if (worstRH < 25 && wndDelta > 5 && maxWnd >= 12)
-      trend = `Critical: RH dropping to ${worstRH}% with increasing winds - potential for rapid fire growth and erratic behavior.`;
-    else if (worstRH < 25)
-      trend = `Critical: RH falling to ${worstRH}% - fire behavior will be erratic and difficult to predict during low-humidity periods.`;
-    else if (worstRH < 35 && wndVals.some(v => v > 20))
-      trend = `Elevated: Low RH (${worstRH}%) combined with high winds - monitor closely for Red Flag conditions.`;
-    else if (rhDelta < -15)
-      trend = `Drying trend - RH dropping ${Math.abs(Math.round(rhDelta))}% over forecast period. Monitor fuel moisture before any burn operations.`;
-    else if (rhDelta > 15)
-      trend = `Improving conditions - RH rising ${Math.round(rhDelta)}% over forecast period. Fire behavior risk decreasing.`;
-    else if (wndDelta > 10 && maxWnd >= 12)
-      trend = `Wind increasing trend - stronger gusts expected later in forecast. Watch for spotting potential and short-range spread.`;
+  // Trend line: plain facts from the forecast days above — no ratings or judgments. The only
+  // reference added is the official NWS Jackson Red Flag criteria, when a value reaches them.
+  const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const dayLbl = d => DOW[new Date(d.date + 'T12:00:00Z').getUTCDay()] + (d.isDaytime ? '' : ' night');
+  // RH change is daytime-only (min RH), so a humid "Tonight" can't pose as the starting point
+  const rhDays  = days.filter(d => d.rh != null && d.isDaytime);
+  const wndDays = days.filter(d => d.wind != null);
+  const parts = [];
+  if (rhDays.length >= 2) {
+    const a = rhDays[0], b = rhDays[rhDays.length - 1], dlt = Math.round(b.rh - a.rh);
+    parts.push(`Min RH ${a.rh}% ${dayLbl(a)} → ${b.rh}% ${dayLbl(b)} (${dlt === 0 ? 'no change' : `${dlt > 0 ? '+' : '−'}${Math.abs(dlt)} pts`}).`);
   }
+  const lowRH = rhDays.length ? rhDays.reduce((m, d) => d.rh < m.rh ? d : m) : null;
+  if (lowRH) parts.push(`Lowest RH ${lowRH.rh}% ${dayLbl(lowRH)}.`);
+  const maxW = wndDays.length ? wndDays.reduce((m, d) => d.wind > m.wind ? d : m) : null;
+  if (maxW) parts.push(`Max wind ${maxW.wind} mph ${dayLbl(maxW)}.`);
+  if ((lowRH && lowRH.rh <= 25) || (maxW && maxW.wind >= 15))
+    parts.push('NWS Jackson Red Flag criteria: RH ≤ 25%, 20-ft wind ≥ 15 mph, 10-hr FM ≤ 8%.');
+  const trend = parts.length ? parts.join(' ') : 'No RH or wind values in this forecast.';
 
-  return json({ days, trend, generated: ptData?.properties?.generatedAt });
+  // updateTime = when the forecaster last issued this forecast (points has no generatedAt)
+  return json({ days, trend, generated: fcData?.properties?.updateTime ?? fcData?.properties?.generatedAt ?? null });
 }
 
 // ─────────────────────────────────────────────
@@ -552,7 +638,7 @@ async function handleForecast(url) {
 // ─────────────────────────────────────────────
 async function handleAlerts(url) {
   const { lat, lon } = getCoords(url);
-  const res = await fetch(`https://api.weather.gov/alerts/active?point=${lat},${lon}`,
+  const res = await upstream(`https://api.weather.gov/alerts/active?point=${lat},${lon}`,
     { headers: { 'User-Agent': NWS_UA } });
   if (!res.ok) return err('NWS alerts failed', `HTTP ${res.status}`);
   const data = await res.json();
@@ -565,67 +651,16 @@ async function handleAlerts(url) {
     onset:    f.properties.onset,
     expires:  f.properties.expires,
     isFire:   /fire|red flag/i.test(f.properties.event),
+    // Full NWS text (for tap-to-expand) + issue time and affected areas
+    description: f.properties.description ?? null,
+    instruction: f.properties.instruction ?? null,
+    sent:        f.properties.sent ?? null,
+    areaDesc:    f.properties.areaDesc ?? null,
   }));
+  // Fire-related alerts first; otherwise keep NWS order (stable sort)
+  alerts.sort((a, b) => b.isFire - a.isFire);
 
   return json({ count: alerts.length, alerts });
-}
-
-// ─────────────────────────────────────────────
-// NIFC WFIGS - ACTIVE FIRE INCIDENTS
-// Active_Fires required auth (499); using WFIGS
-// Incident Locations YTD (same org, public)
-// ─────────────────────────────────────────────
-async function handleFires() {
-  const bbox = '-89.5,36.4,-81.9,39.1';
-  const url  = `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Incident_Locations_YearToDate/FeatureServer/0/query?where=1%3D1&outFields=IncidentName,IncidentTypeCategory,PercentContained,IncidentSize,POOState,POOCounty,UniqueFireIdentifier,FireDiscoveryDateTime,FireCause,FireOutDateTime,ContainmentDateTime&geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&inSR=4326&outSR=4326&f=geojson`;
-
-  const res = await fetch(url);
-  if (!res.ok) return err('NIFC fires fetch failed', `HTTP ${res.status}`);
-  const geojson = await res.json();
-  if (geojson?.error) return err('NIFC fires service error', JSON.stringify(geojson.error));
-  if (!geojson?.features) return err('NIFC returned invalid GeoJSON', JSON.stringify(geojson).slice(0, 200));
-
-  // Keep only fires that matter now: not declared out, and either discovered in
-  // the last 7 days, or discovered in the last 30 days and not yet contained.
-  // (30-day cap: many KY incidents never get an out/containment date recorded.)
-  const DAY = 86400000, now = Date.now();
-  const current = geojson.features.filter(f => {
-    const p = f.properties;
-    if (p.FireOutDateTime) return false;
-    const age = p.FireDiscoveryDateTime ? now - p.FireDiscoveryDateTime : Infinity;
-    if (age <= 7 * DAY) return true;
-    const contained = p.ContainmentDateTime || (p.PercentContained ?? 0) >= 100;
-    return !contained && age <= 30 * DAY;
-  });
-
-  // Normalize to stable field names used by map.js
-  const features = current.map(f => {
-    const p = f.properties;
-    return {
-      ...f,
-      properties: {
-        IncidentName:          p.IncidentName || 'Unnamed Incident',
-        IncidentTypeCategory:  p.IncidentTypeCategory || '—',
-        DailyAcres:            p.IncidentSize ?? null,
-        PercentContained:      p.PercentContained ?? null,
-        POOState:              p.POOState || '—',
-        POOCounty:             p.POOCounty || null,
-        UniqueFireIdentifier:  p.UniqueFireIdentifier || null,
-        FireDiscoveryDateTime: p.FireDiscoveryDateTime || null,
-        FireCause:             p.FireCause || null,
-      },
-    };
-  });
-
-  return json({
-    count:    features.length,
-    features,
-    type:     'FeatureCollection',
-    source:   'NIFC WFIGS Incident Locations',
-    filter:   'not out; discovered <=7d, or <=30d and uncontained',
-    totalYTD: geojson.features.length,
-    fetched:  new Date().toISOString(),
-  });
 }
 
 // ─────────────────────────────────────────────
@@ -636,67 +671,33 @@ async function handleFIRMS() {
   const now   = Date.now();
   const start = now - 48 * 3600 * 1000;
   const bbox  = '-89.5,36.4,-81.9,39.1';
-  const url   = `https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query?where=1%3D1&time=${start}%2C${now}&outFields=bright_ti4,frp,daynight,acq_date,confidence&geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&inSR=4326&outSR=4326&f=geojson`;
+  const url   = `https://services9.arcgis.com/RHVPKKiFTONKtxq3/arcgis/rest/services/Satellite_VIIRS_Thermal_Hotspots_and_Fire_Activity/FeatureServer/0/query?where=1%3D1&time=${start}%2C${now}&outFields=bright_ti4,frp,daynight,acq_date,acq_time,confidence&geometry=${bbox}&geometryType=esriGeometryEnvelope&spatialRel=esriSpatialRelIntersects&inSR=4326&outSR=4326&f=geojson`;
 
-  const res = await fetch(url);
+  const res = await upstream(url);
   if (!res.ok) return err('NASA FIRMS fetch failed', `HTTP ${res.status}`);
   const geojson = await res.json();
-  if (geojson?.error) return err('NASA FIRMS service error', JSON.stringify(geojson.error));
-  if (!geojson?.features) return err('FIRMS returned invalid GeoJSON', JSON.stringify(geojson).slice(0, 200));
+  if (geojson?.error) return err('NASA FIRMS service error', `ArcGIS error ${geojson.error.code ?? ''}`.trim());
+  if (!geojson?.features) return err('FIRMS returned invalid GeoJSON');
 
-  return json({
-    count:    geojson.features.length,
-    features: geojson.features,
-    type:     'FeatureCollection',
-    source:   'NASA FIRMS VIIRS',
-    fetched:  new Date().toISOString(),
-  });
-}
-
-// ─────────────────────────────────────────────
-// NIFC WFIGS - FIRE PERIMETERS YEAR-TO-DATE
-// Includes all agency perimeters (KDF, USFS, NPS, BLM, etc.)
-// ─────────────────────────────────────────────
-async function handlePerimeters() {
-  // Wider bbox to catch perimeters straddling state borders
-  const bbox = '-89.6,36.4,-81.9,39.2';
-  const url = `https://services3.arcgis.com/T4QMspbfLg3qTGWY/arcgis/rest/services/WFIGS_Interagency_Perimeters_YearToDate/FeatureServer/0/query` +
-    `?where=1%3D1` +
-    `&outFields=poly_IncidentName,poly_GISAcres,attr_CalculatedAcres,attr_UniqueFireIdentifier,attr_POOState,attr_IncidentTypeCategory,attr_PercentContained,attr_FireDiscoveryDateTime` +
-    `&geometry=${bbox}` +
-    `&geometryType=esriGeometryEnvelope` +
-    `&spatialRel=esriSpatialRelIntersects` +
-    `&outSR=4326` +
-    `&f=geojson`;
-
-  const res = await fetch(url);
-  if (!res.ok) return err('WFIGS perimeters fetch failed', `HTTP ${res.status}`);
-  const geojson = await res.json();
-  if (!geojson?.features) return err('WFIGS returned invalid GeoJSON');
-
-  // Normalize fields - WFIGS field names are inconsistent across products
+  // acq_utc: satellite pass time, ISO 8601 UTC. This service returns acq_time as a full epoch-ms
+  // date field (checked 2026-12-04); classic FIRMS gives HHMM UTC to add to acq_date (midnight UTC).
   const features = geojson.features.map(f => {
-    const p = f.properties;
-    const acres = p.poly_GISAcres ?? p.attr_CalculatedAcres ?? null;
-    return {
-      ...f,
-      properties: {
-        name:       p.poly_IncidentName || 'Unnamed Fire',
-        acres:      acres != null ? Math.round(acres) : null,
-        state:      p.attr_POOState || '—',
-        type:       p.attr_IncidentTypeCategory || '—',
-        contained:  p.attr_PercentContained ?? null,
-        discovered: p.attr_FireDiscoveryDateTime || null,
-        uid:        p.attr_UniqueFireIdentifier || null,
-      },
-    };
+    const p = f.properties || {};
+    const t = p.acq_time, d = p.acq_date;
+    let ms = null;
+    if (typeof t === 'number' && t >= 1e10) ms = t;
+    else if (t != null && /^\d{1,4}$/.test(String(t)) && typeof d === 'number') {
+      const hhmm = String(t).padStart(4, '0');
+      ms = d + (+hhmm.slice(0, 2) * 60 + +hhmm.slice(2)) * 60000;
+    }
+    return { ...f, properties: { ...p, acq_utc: ms != null && Number.isFinite(ms) ? new Date(ms).toISOString() : null } };
   });
 
   return json({
     count:    features.length,
     features,
     type:     'FeatureCollection',
-    source:   'NIFC WFIGS Year-to-Date Perimeters',
+    source:   'NASA FIRMS VIIRS',
     fetched:  new Date().toISOString(),
   });
 }
@@ -731,7 +732,7 @@ async function handleFireBrief(url) {
 
   let office = 'JKL', zone = 'KYZ080'; // London / Laurel Co defaults
   try {
-    const ptRes = await fetch(`https://api.weather.gov/points/${lat},${lon}`,
+    const ptRes = await upstream(`https://api.weather.gov/points/${lat},${lon}`,
       { headers: { 'User-Agent': NWS_UA } });
     if (ptRes.ok) {
       const p = (await ptRes.json())?.properties;
@@ -741,7 +742,7 @@ async function handleFireBrief(url) {
     }
   } catch (_) { /* keep defaults */ }
 
-  const listRes = await fetch(
+  const listRes = await upstream(
     `https://api.weather.gov/products/types/FWF/locations/${office}`,
     { headers: { 'User-Agent': NWS_UA } }
   );
@@ -751,7 +752,7 @@ async function handleFireBrief(url) {
   const productId = listData?.['@graph']?.[0]?.id;
   if (!productId) return err(`No FWF products found for ${office} office`);
 
-  const prodRes = await fetch(
+  const prodRes = await upstream(
     `https://api.weather.gov/products/${productId}`,
     { headers: { 'User-Agent': NWS_UA } }
   );
@@ -809,13 +810,14 @@ async function handleFireBrief(url) {
 // "higher than X% of days at this time of year".
 // ─────────────────────────────────────────────
 async function handleFemsClim(url) {
-  const station = url.searchParams.get('station') || '157201';
+  const station = getStation(url);
+  if (!station) return err('Invalid station', 'one RAWS station id, digits only', 400);
   const date    = url.searchParams.get('date') || new Date().toISOString().slice(0, 10);
   const lastYr  = new Date().getUTCFullYear() - 1;
   const firstYr = lastYr - 19;
   const apiUrl  = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${firstYr}-01-01&endDate=${lastYr}-12-31&dataFormat=csv&stationIds=${station}&fuelModels=Y`;
 
-  const res = await fetch(apiUrl);
+  const res = await upstream(apiUrl);
   if (!res.ok) return err('FEMS history fetch failed', `HTTP ${res.status}`);
   const lines = (await res.text()).trim().split(/\r?\n/);
   if (lines.length < 2) return err('FEMS history empty');
@@ -825,7 +827,7 @@ async function handleFemsClim(url) {
   const iType = header.indexOf('NFDRType');
   const iERC  = header.indexOf('ERC');
   const iBI   = header.indexOf('BI');
-  if (iDate < 0 || iERC < 0 || iBI < 0) return err('FEMS history: unexpected columns', header.join(','));
+  if (iDate < 0 || iERC < 0 || iBI < 0) return err('FEMS history: unexpected columns', 'ObservationTime/ERC/BI missing');
 
   const doy = d => Math.floor((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(+d.slice(0, 4), 0, 0)) / 86400000);
   const target = doy(date);
@@ -869,7 +871,7 @@ async function handleFmStations(url) {
   const end   = new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10);
   const apiUrl = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${start}&endDate=${end}&dataFormat=csv&stationIds=${ids.join(',')}&fuelModels=Y`;
 
-  const res = await fetch(apiUrl);
+  const res = await upstream(apiUrl);
   if (!res.ok) return err('FEMS fetch failed', `HTTP ${res.status}`);
   const lines = (await res.text()).trim().split('\n').filter(l => l.trim());
   if (lines.length < 2) return err('FEMS returned no rows');
@@ -917,7 +919,7 @@ async function handleFmGrid(url) {
   if (!(day >= 0 && day <= 6)) return err('day must be 0-6', '', 400);
   const base = `${WFAS_MOIST}/fm100_day${day}`;
 
-  const hdrRes = await fetch(`${base}.hdr`);
+  const hdrRes = await upstream(`${base}.hdr`);
   if (!hdrRes.ok) return err('WFAS header fetch failed', `HTTP ${hdrRes.status}`);
   const H = {};
   for (const line of (await hdrRes.text()).split('\n')) {
@@ -963,7 +965,7 @@ async function handleFmGrid(url) {
   rMin = Math.max(0, rMin); rMax = Math.min(nr - 1, rMax);
 
   const first = rMin * nc * 4, last = (rMax + 1) * nc * 4 - 1;
-  const fltRes = await fetch(`${base}.flt`, { headers: { Range: `bytes=${first}-${last}` } });
+  const fltRes = await upstream(`${base}.flt`, { headers: { Range: `bytes=${first}-${last}` } });
   if (fltRes.status !== 206 && fltRes.status !== 200) return err('WFAS grid fetch failed', `HTTP ${fltRes.status}`);
   const buf = await fltRes.arrayBuffer();
   const dv = new DataView(buf);

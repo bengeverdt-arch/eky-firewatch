@@ -30,7 +30,7 @@ jobs:
           node-version: '20'
 
       - name: Install Wrangler
-        run: npm install -g wrangler
+        run: npm install -g wrangler@4   # pinned major; bump deliberately
 
       - name: Deploy to Cloudflare Pages
         run: wrangler pages deploy . --project-name=firewatchv1 --branch=${{ github.ref_name }}

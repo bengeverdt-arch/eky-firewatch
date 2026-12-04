@@ -9,12 +9,15 @@ export const TRACKING_SINCE = new Date('2026-12-01T14:15:00Z');
 const cache = new Map(); // number → { at, data }
 const CACHE_MS = 2 * 60 * 1000;
 
+// → { data, saved } — saved = the offline helper (sw.js) answered with its stored copy (x-fw-saved: 1)
 export async function loadHistory(number, apiV) {
   const hit = cache.get(number);
-  if (hit && Date.now() - hit.at < CACHE_MS) return hit.data;
-  const data = await fetchJSON(`/kdf/incident?n=${encodeURIComponent(number)}&v=${apiV}`, 12000);
-  cache.set(number, { at: Date.now(), data });
-  return data;
+  if (hit && Date.now() - hit.at < CACHE_MS) return { data: hit.data, saved: false };
+  const res = {};
+  const data = await fetchJSON(`/kdf/incident?n=${encodeURIComponent(number)}&v=${apiV}`, 12000, { res });
+  const saved = res.headers?.get('x-fw-saved') === '1';
+  if (!saved) cache.set(number, { at: Date.now(), data });   // a stored copy isn't "fresh" — ask again next time
+  return { data, saved };
 }
 
 const FIELD_LABEL = { name: 'name', county: 'county', branch: 'KDF branch', lat_approx: 'map area', lon_approx: 'map area',

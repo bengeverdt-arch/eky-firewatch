@@ -3,13 +3,16 @@
 //
 // What it does:
 //   • Page loads (navigations): network first, 3 s → stored copy if no answer. A late network answer
-//     is NOT stored (its new HTML would sit beside old stored files).
-//   • The page's files (CSS, JS, images) follow the page — all-or-nothing, so new and old code never mix:
-//       page came from the network → files from the network (stored copy only on a real network error)
+//     is not stored on its own (its new HTML would sit beside old stored files): instead, in the
+//     background, the page AND every file it uses (HTML src/href + JS imports) are fetched again and
+//     stored together only if all of them arrive — so code updates still reach phones on weak signal.
+//   • The page's files (CSS, JS, images) follow the page:
+//       page came from the network → files from the network; stored copy on a network error or after
+//                                    7 s with no answer (weak signal must not hang the page)
 //       page came from storage      → files from storage first (network only if not stored)
 //     Every good network answer refreshes the stored copy, so updates arrive on the next visit with signal.
-//   • Worker /kdf/incident (fire history): network → stored copy only on a real network error
-//     (marked x-fw-saved: 1). Newest 30 kept.
+//   • Worker /kdf/incident (fire history): network → stored copy on a network error or after 8 s
+//     (the page gives up at 12 s), marked x-fw-saved: 1. Newest 30 kept.
 //   • The Weather page (/) is never served from storage — without signal it gets a "use FIRES" page.
 //   • Everything else (the live /kdf list, weather data, map tiles, other sites): untouched.
 //     The fire list is saved by the page itself (js/kdf/app.js), so it knows how old it is.
@@ -21,7 +24,7 @@
 // its storage on its next visit with signal.
 // VERSION: bumping it is safe — the new cache is seeded from the old one before the old is deleted.
 const KILL = false;
-const VERSION = 'shell-v2';
+const VERSION = 'shell-v3';
 const WORKER = 'https://dark-recipe-12d3.bengeverdt.workers.dev';
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -57,9 +60,11 @@ const storable = r => r.ok && r.type !== 'opaqueredirect' && !r.redirected;
 const fromStore = new Map();
 const servedFromStore = e => fromStore.has(e.clientId);
 const HISTORY_KEEP = 30;
+const FILE_WAIT_MS = 7000, HISTORY_WAIT_MS = 8000;
 
 function savedCopy(r) {
   const h = new Headers(r.headers); h.set('x-fw-saved', '1');
+  h.set('Access-Control-Expose-Headers', 'x-fw-saved');        // cross-origin: lets the page read the mark
   return new Response(r.body, { status: r.status, statusText: r.statusText, headers: h });
 }
 
@@ -76,6 +81,8 @@ async function navigate(e, url) {
     const hit = key === '/' ? null : await cache.match(key);   // Weather page never from storage
     if (hit) {
       if (e.resultingClientId) { fromStore.set(e.resultingClientId, Date.now()); if (fromStore.size > 20) fromStore.delete(fromStore.keys().next().value); }
+      // Slow network, not a dead one → when the page does arrive, refresh it + its files for next time
+      e.waitUntil(net.then(r => refreshPage(cache, key, url, r)).catch(() => {}));
       return hit;
     }
     late = false;                                             // nothing stored → the network answer is the page
@@ -90,27 +97,69 @@ async function file(e, url) {
     const hit = await cache.match(key);
     if (hit) return hit;
   }
+  // Clone + store inside the same .then that resolves the fetch, before anyone reads the body
+  const net = fetch(e.request).then(r => { if (storable(r)) cache.put(key, r.clone()).catch(() => {}); return r; });
+  net.catch(() => {});
   try {
-    const r = await fetch(e.request);                         // no timer: never mix old files into a fresh page
-    if (storable(r)) cache.put(key, r.clone()).catch(() => {});
-    return r;
+    return await Promise.race([net, timeout(FILE_WAIT_MS)]);
   } catch (err) {
     const hit = await cache.match(key);
-    if (hit) return hit;
-    throw err;
+    if (hit) { e.waitUntil(net.catch(() => {})); return hit; } // weak signal → stored copy; a late answer still refreshes it
+    return net;                                               // nothing stored → keep waiting for the network (or its error)
   }
+}
+
+// Background refresh after a page was answered from storage on slow signal. Stores the new page
+// and its files only if every one of them arrived (all-or-nothing → stored copies never mix versions).
+const ASSET = /\.(?:js|mjs|css|png|jpe?g|svg|webp|gif|ico|json|woff2?)(?:\?|$)/i;
+async function refreshPage(cache, key, pageUrl, res) {
+  if (!storable(res)) return;
+  const page = res.clone();
+  const html = await res.text();
+  const local = (ref, base) => {
+    try {
+      const u = new URL(ref, base);
+      if (u.origin !== self.location.origin || u.pathname.startsWith('/maps/') || u.pathname.startsWith('/test/')) return null;
+      return ASSET.test(u.pathname + u.search) ? u : null;
+    } catch { return null; }
+  };
+  // strict = named in the page's HTML: must arrive. Found by scanning JS text (could be a comment):
+  // a 404 there is skipped; a network failure anywhere stops the refresh (throws).
+  const todo = [], seen = new Set();
+  const add = (u, strict) => { if (u && !seen.has(fileKey(u))) { seen.add(fileKey(u)); todo.push({ u, strict }); } };
+  for (const m of html.matchAll(/\b(?:src|href)\s*=\s*["']([^"'#]+)["']/gi)) add(local(m[1], pageUrl), true);
+  const got = [];
+  // Fetch in parallel waves (weak signal: one-by-one would take minutes); each wave adds the
+  // imports found in the JS it fetched.
+  for (let done = 0; done < todo.length && done < 120;) {
+    const wave = todo.slice(done, 120); done += wave.length;
+    const rs = await Promise.all(wave.map(({ u }) => fetch(u, { cache: 'no-cache' })));   // a network failure throws → nothing stored
+    for (let k = 0; k < wave.length; k++) {
+      const { u, strict } = wave[k], r = rs[k];
+      if (!storable(r)) { if (strict) return; continue; }    // a page file missing → keep the old set as it is
+      if (/\.m?js$/i.test(u.pathname)) {                      // follow the module's own imports
+        const js = await r.clone().text();
+        for (const m of js.matchAll(/(?:\bfrom\s*|\bimport\s*\(?\s*)["'](\.{1,2}\/[^"']+)["']/g)) add(local(m[1], u), false);
+      }
+      got.push([fileKey(u), r]);
+    }
+  }
+  for (const [k, r] of got) await cache.put(k, r);
+  await cache.put(key, page);
 }
 
 async function history(e) {
   const cache = await caches.open(VERSION);
+  const net = fetch(e.request);
+  // Store every good answer, even one that arrives after the saved copy was shown (clone first, in
+  // the .then registered before anyone else reads the body)
+  e.waitUntil(net.then(r => r.ok ? cache.put(e.request.url, r.clone()).then(() => trimHistory(cache)) : null).catch(() => {}));
   try {
-    const r = await fetch(e.request);                         // no timer: slow signal still gets fresh history
-    if (r.ok) e.waitUntil(cache.put(e.request.url, r.clone()).then(() => trimHistory(cache)).catch(() => {}));
-    return r;
+    return await Promise.race([net, timeout(HISTORY_WAIT_MS)]);
   } catch (err) {
     const hit = await cache.match(e.request.url);
     if (hit) return savedCopy(hit);
-    throw err;
+    return net;                                               // nothing saved → keep waiting for the network
   }
 }
 async function trimHistory(cache) {

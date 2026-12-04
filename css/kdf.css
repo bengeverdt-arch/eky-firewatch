@@ -99,9 +99,23 @@ html.light .kbtn { background:rgba(255,255,255,.94); }
   border-radius:4px; padding:8px 10px; font-family:var(--mono); font-size:10px; color:var(--muted); }
 html.light #kdfLegend { background:rgba(255,255,255,.94); }
 #kdfLegend .lr { display:flex; align-items:center; gap:7px; margin-top:3px; color:var(--text); }
-#kdfLegend .lc { width:14px; height:14px; border-radius:50%; border:2px solid var(--c); background:color-mix(in srgb, var(--c) 25%, transparent); }
-#kdfLegend .lc.dash { border-style:dashed; }
+#kdfLegend .lr b { font-weight:400; }
+#kdfLegend .lc { flex:0 0 auto; box-sizing:border-box; width:14px; height:14px; border-radius:50%; border:2px solid var(--c); background:color-mix(in srgb, var(--c) 25%, transparent); }
+#kdfLegend .lc.dash { border-style:dashed; background:color-mix(in srgb, var(--c) 12%, transparent); }
 #kdfLegend .lc.dot { border-style:dotted; background:transparent; }
+#kdfLegend .lc.heat { width:10px; height:10px; margin:0 2px; border:1px solid #ffaa00; background:#ff8c00; } /* = the map's heat dots */
+#kdfLegend .lh { display:flex; justify-content:space-between; align-items:center; gap:8px; letter-spacing:1.5px; }
+#kdfLegend .lsm { color:var(--muted); font-size:9px; }
+#kdfLegend .ld { display:none; color:var(--muted); }
+/* "?" in the key: shows what each status means (→ "✕" hides it) */
+.lkey-x { font-family:var(--mono); font-size:11px; color:var(--muted); background:none; border:1px solid var(--border2); border-radius:3px;
+  min-width:26px; min-height:24px; padding:0 6px; cursor:pointer; }
+#kdfLegend.open { max-width:290px; }
+#kdfLegend.open .ld { display:inline; }
+#kdfLegend.open .lr { align-items:flex-start; margin-top:6px; line-height:1.45; }
+#kdfLegend.open .lc { margin-top:1px; }
+#kdfLegend.open .ln { max-width:none; }
+.kkeybtn { display:none; }
 #kdfLegend .lr-dropped { display:none; }
 body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 #kdfLegend .ln { margin-top:6px; padding-top:6px; border-top:1px solid var(--border); color:var(--amber); font-size:9px; max-width:170px; line-height:1.4; }
@@ -120,7 +134,7 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .klayers { display:none; position:absolute; z-index:510; top:8px; right:8px; }
 .kdf-me span { display:block; width:18px; height:18px; border-radius:50%; background:rgba(0,229,160,.35);
   border:3px solid #00e5a0; box-shadow:0 0 10px #00e5a0; }
-.kdf-pnote { color:#888; font-size:10px; }
+.kdf-pnote { color:#5a6480; font-size:10px; } /* popups are white in both themes: #888 was 3.5:1 */
 
 /* ── detail drawer ── */
 #kdfDrawer { position:absolute; z-index:1100; /* above Leaflet's control corners (z 1000) */ top:10px; left:10px; width:370px; max-height:calc(100% - 20px); overflow-y:auto;
@@ -136,8 +150,9 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 .kd-stats { display:grid; grid-template-columns:repeat(3, 1fr); border-top:1px solid var(--border); border-bottom:1px solid var(--border); }
 .kd-stat { padding:10px 12px; border-right:1px solid var(--border); }
 .kd-stat:last-child { border-right:none; }
-.kd-stat .k { font-family:var(--mono); font-size:9px; letter-spacing:1.5px; color:var(--muted); }
+.kd-stat .k { font-family:var(--mono); font-size:9px; letter-spacing:1.5px; color:var(--muted); white-space:nowrap; }
 .kd-stat .v { font-family:var(--cond); font-weight:700; font-size:24px; margin-top:2px; }
+.kd-stat .kd-sub2 { font-family:var(--mono); font-size:8.5px; letter-spacing:.8px; color:var(--muted); margin-top:1px; }
 .kd-stat .v small { font-size:12px; color:var(--muted); font-weight:400; margin-left:2px; }
 .kd-sec { padding:12px 16px; border-bottom:1px solid var(--border); }
 .kd-sec h4 { font-family:var(--mono); font-size:9.5px; font-weight:400; letter-spacing:1.8px; color:var(--muted); margin-bottom:8px;
@@ -171,7 +186,6 @@ body.kdf-show-dropped #kdfLegend .lr-dropped { display:flex; }
 html.light .kmap-busy { color:#b45309; }
 .kmap-link { font:inherit; color:inherit; background:none; border:none; padding:0; text-decoration:underline;
   text-underline-offset:3px; cursor:pointer; }
-html.light .kmaps { color:#15803d; }
 
 /* MAP FOR AVENZA (js/kdf/mapbtn.js) */
 .km-btn { display:block; width:100%; box-sizing:border-box; text-align:center; text-decoration:none; cursor:pointer;
@@ -217,7 +231,7 @@ html.light .kmaps { color:#15803d; }
 .rt-sim[hidden] { display:none; }
 .rt-warn { margin:2px 14px 6px; padding:7px 10px; border-radius:4px; background:rgba(255,171,0,.1); border:1px solid rgba(255,171,0,.45);
   font-family:var(--mono); font-size:12px; line-height:1.5; color:var(--amber); }
-html.light .rt-warn { color:#8a5800; }
+html.light .rt-warn { color:var(--amber); }
 .rt-alt button.strong { color:var(--text); font-size:13px; padding:10px 0; }
 .rt-multi .rt-kicker { color:var(--amber); }
 .rt-x { background:none; border:1px solid var(--border2); color:var(--muted); font-family:var(--mono); font-size:12px;
@@ -226,12 +240,16 @@ html.light .rt-warn { color:#8a5800; }
   font-family:var(--mono); font-size:10px; color:var(--amber); }
 .rt-sim input { flex:1; accent-color:var(--accent); }
 .rt-disc { padding:7px 14px 9px; border-top:1px solid var(--border); font-family:var(--mono); font-size:9.5px; line-height:1.5; color:var(--amber); }
-html.light .rt-disc, html.light .rt-sim { color:#9a6200; }
+html.light .rt-disc, html.light .rt-sim { color:var(--amber); }
 
 /* ── light mode: darker green/amber text so it reads on white ── */
-html.light .kh.ok { color:#00805a; }
-html.light .kh.warn, html.light .kfrom.warn, html.light .kh b { color:#9a6200; }
-html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6200; opacity:1; }
+html.light .kh.ok { color:var(--green); }
+html.light .kh.warn, html.light .kfrom.warn, html.light .kh b { color:var(--amber); }
+html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:var(--amber); opacity:1; }
+/* white text on the see-through red strip was ~3:1 over a white page → solid (darkened) red */
+html.light .kh.bad { background:var(--red); }
+html.light .kmaps { color:var(--green); }
+html.light .km-open { background:var(--green); border-color:var(--green); }
 
 /* landscape phone: legend would cover a third of the map */
 @media (max-height:500px) { #kdfLegend { display:none; } }
@@ -252,12 +270,25 @@ html.light .kd-disc, html.light .kd-link, html.light #kdfLegend .ln { color:#9a6
   .kside-head { padding:7px 12px 7px; }
   .klistbtn { display:inline-flex; }
   .kchip { padding:6px 8px; font-size:9.5px; }
+  /* tap targets ≥ 40 px tall on phones (gloves, bouncing truck) — same layout, just taller */
+  .kchip { min-height:40px; box-sizing:border-box; }
+  .rt-x { min-height:40px; min-width:40px; }
+  .rt-alt button { min-height:40px; align-items:center; }
+  .kmap-link { display:inline-flex; align-items:center; min-height:40px; vertical-align:middle; }
+  /* "distances from…" line: wrap instead of cutting the instruction off */
+  .kfrom { white-space:normal; overflow:visible; text-overflow:clip; }
   .ktitle select { padding:6px 6px; font-size:11px; }
   .kcard { padding:9px 12px 9px 15px; }
   .kbtn { padding:11px 12px; font-size:10px; }
   .kd-x { padding:10px 14px; font-size:14px; }
   .kd-link { padding:13px 6px; }
+  /* map key: hidden until "? KEY" (top-left of the map) opens it; it then sits over the map, above the fire card */
   #kdfLegend { display:none; }
+  .kkeybtn { display:block; position:absolute; z-index:510; top:8px; left:8px; min-height:40px; min-width:44px; }
+  #kdfLegend.open { display:block; left:8px; right:8px; top:56px; bottom:auto; max-width:none; z-index:1150;
+    max-height:calc(100% - 72px); overflow-y:auto; font-size:11px; }
+  #kdfLegend.open .lkey-x { min-width:40px; min-height:40px; font-size:14px; }
+  body.kdf-list-open .kkeybtn, body.kdf-route-open .kkeybtn { display:none; }
   /* header: [WEATHER|FIRES] [◉ GPS] [🧭 EN ROUTE] [☀] — one row at 360-390 px */
   body.kdf header { gap:5px; padding:0 6px; }
   body.kdf .hlogo { display:none; }

@@ -1,7 +1,7 @@
 // ── Entry point: init, clock, tabs, loadAll, auto-refresh ──
 import { state } from './state.js';
 import { DIAG, openDiag, closeDiag, copyLog, setSplash, dismissSplash } from './diag.js';
-import { fetchNWS, showLocation } from './wx.js';
+import { fetchNWS, fetchAlerts, showLocation } from './wx.js';
 import { fetchFEMS, changeStation } from './fems.js';
 import { fetchForecast, refreshFrontNote } from './forecast.js';
 import { initLeafletMap, loadFireData, toggleMapLayer, swapBasemap, toggleImagery, enterPinMode, toggleRadarPlay, stepRadar } from './map.js';
@@ -42,19 +42,23 @@ export async function loadAll() {
     // Fire map layers don't depend on location — start them immediately
     const mapP = state.kyMap ? safe('MAP', loadFireData()) : Promise.resolve();
 
-    // Location next (uses the last GPS fix if recent, so this is usually instant)
-    ({ refine } = (await resolveLocation()) || {});
+    // Location next (uses the last GPS fix if recent, so this is usually instant).
+    // rawsReady = RAWS auto-select, which waits on the USGS elevation lookup (2–8 s) — only FEMS needs it.
+    let rawsReady;
+    ({ refine, rawsReady } = (await resolveLocation()) || {});
     showLocation();
 
     fetchFireBrief(); // non-blocking
     loadRespLog();    // non-blocking — keeps the response-log count fresh
     const wxP   = safe('NWS',  fetchNWS());
-    const femsP = safe('FEMS', fetchFEMS(wxP));   // fallback estimate waits for wxP internally
+    const alP   = safe('NWS-ALRT', fetchAlerts());    // independent of /nws — a Red Flag must show even if obs fail
     const fcP   = safe('FCST', fetchForecast());
+    // fallback estimate waits for wxP internally
+    const femsP = safe('FEMS', Promise.resolve(rawsReady).then(() => fetchFEMS(wxP)));
 
     await wxP;
     refreshFrontNote(); recalc();
-    await Promise.all([femsP, fcP, mapP]);
+    await Promise.all([femsP, fcP, alP, mapP]);
     refreshFrontNote(); recalc();
     DIAG.info('MAIN','Load complete');
   } catch (e) {
@@ -76,6 +80,17 @@ function toggleTheme() {
   swapBasemap(isLight);
 }
 
+// ── Header "⋯" menu (DAY MODE + DIAGNOSTICS) — closes on outside tap, Esc, or after a choice ──
+function initHeaderMenu() {
+  const wrap = document.getElementById('hMenu'), btn = document.getElementById('hMenuBtn'), list = document.getElementById('hMenuList');
+  if (!wrap || !btn || !list) return;
+  const set = open => { list.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+  btn.addEventListener('click', e => { e.stopPropagation(); set(list.hidden); });
+  list.addEventListener('click', e => { if (e.target.closest('button')) set(false); });
+  document.addEventListener('click', e => { if (!list.hidden && !wrap.contains(e.target)) set(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && !list.hidden) { set(false); btn.focus(); } });
+}
+
 // ── Init ──
 window.addEventListener('DOMContentLoaded', () => {
   // Restore saved theme before map init so basemap starts correct
@@ -86,7 +101,16 @@ window.addEventListener('DOMContentLoaded', () => {
 
   DIAG.info('INIT','Dashboard loaded, initializing Leaflet map');
   initGlossary();
-  initLeafletMap();
+  initHeaderMenu();
+  // A map failure (Leaflet didn't load, WebGL/tiles error, …) must not stop the weather data
+  // or the 10-minute refresh below from running.
+  try { initLeafletMap(); }
+  catch (e) {
+    state.kyMap = null;
+    DIAG.err('MAP', 'Map failed to start — weather data still loads', e.message);
+    const st = document.getElementById('mapStatus');
+    if (st) st.textContent = 'Fire map unavailable (failed to load). Weather, fuel moisture and forecast still update.';
+  }
   loadAll();
   setInterval(loadAll, 10*60*1000); // auto-refresh every 10 minutes
 });
