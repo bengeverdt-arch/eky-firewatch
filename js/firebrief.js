@@ -57,7 +57,7 @@ function renderBriefText(text) {
     const paras = []; let cur = null;
     for (const l of b.lines) {
       if (!l.trim()) { cur = null; paras.push(null); continue; }
-      if (cur && cur.prevLen >= 50) { cur.text += ' ' + l.trim(); cur.prevLen = l.length; }
+      if (cur && cur.prevLen >= 58) { cur.text += (cur.text.endsWith('-') ? '' : ' ') + l.trim(); cur.prevLen = l.length; }
       else { cur = { text: l.trim(), prevLen: l.length }; paras.push(cur); }
     }
     return paras.map(p => p ? `<div class="bt-prose">${esc(p.text)}</div>` : '<div class="bt-gap"></div>').join('');

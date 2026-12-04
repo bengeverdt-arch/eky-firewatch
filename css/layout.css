@@ -127,7 +127,8 @@ footer{position:relative;z-index:1;margin:0 24px 20px;display:flex;flex-directio
   .mlayer{padding:7px 10px} /* bigger tap targets */
   .wxp,.dangp,.fcastp{grid-column:1;grid-row:auto}
   .kymap-section{grid-column:1}
-  header{padding:8px 14px;flex-wrap:wrap;gap:6px;position:static}
+  /* not sticky on phones; relative + z-index so the ⋯ menu drops OVER the panels (backdrop-filter makes a stacking context) */
+  header{padding:8px 14px;flex-wrap:wrap;gap:6px;position:relative}
   .ph{flex-wrap:wrap;gap:6px 10px} /* long badges drop under the title instead of squeezing it */
   .pbadge{white-space:nowrap}
   /* ≥ 40 px tap targets (gloves, sun, moving truck) — same buttons, same places, just taller */

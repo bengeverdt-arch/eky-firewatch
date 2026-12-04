@@ -157,7 +157,7 @@ export function updateFMBars() {
     const row = bar?.closest('.fmrow');
     if (row) {
       const q = row.querySelector('.fmq');
-      if (q && daily) q.textContent = est && b === 'fm1b' ? ' (estimate)' : ' (daily min)';
+      if (q && daily) q.textContent = est ? (b === 'fm1b' ? ' (estimate)' : '') : ' (daily min)';
       // FEMS down → the empty rows say why instead of showing an empty bar
       row.classList.toggle('nofems', est && val == null);
     }

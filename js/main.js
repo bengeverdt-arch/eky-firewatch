@@ -84,7 +84,14 @@ function toggleTheme() {
 function initHeaderMenu() {
   const wrap = document.getElementById('hMenu'), btn = document.getElementById('hMenuBtn'), list = document.getElementById('hMenuList');
   if (!wrap || !btn || !list) return;
-  const set = open => { list.hidden = !open; btn.setAttribute('aria-expanded', String(open)); };
+  const set = open => {
+    list.hidden = !open; btn.setAttribute('aria-expanded', String(open));
+    if (open) { // open toward whichever side has room (the button wraps to the left edge on phones)
+      const r = btn.getBoundingClientRect();
+      const toRight = r.left + 200 < innerWidth;
+      list.style.left = toRight ? '0' : 'auto'; list.style.right = toRight ? 'auto' : '0';
+    }
+  };
   btn.addEventListener('click', e => { e.stopPropagation(); set(list.hidden); });
   list.addEventListener('click', e => { if (e.target.closest('button')) set(false); });
   document.addEventListener('click', e => { if (!list.hidden && !wrap.contains(e.target)) set(false); });
