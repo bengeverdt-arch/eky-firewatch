@@ -3,7 +3,7 @@ import { kstate } from './state.js';
 import { BASEMAPS } from '../basemaps.js';
 import { statusColor, esc, fetchJSON } from './util.js';
 
-let basemap, incLayer, meMarker, firmsLayer = null, perimLayer = null, imageryOn = false;
+let basemap, incLayer, meMarker, firmsLayer = null, imageryOn = false;
 let onSelect = () => {}, onBackground = () => {};
 const LABEL_ZOOM = 10; // at z10 a 5 km circle is ~70 px across — room for a name
 
@@ -107,6 +107,17 @@ export function flyTo(i) {
 }
 
 // ── Optional overlays from existing worker routes ──
+// FIRMS detection time: acq_utc (ISO, newer worker) → local date + time; else acq_date (epoch ms at
+// midnight UTC, or a date string) → the UTC date only — the hour isn't known then.
+function firmsWhen(p) {
+  const t = p.acq_utc ? new Date(p.acq_utc) : null;
+  if (t && !isNaN(t)) return t.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const v = p.acq_date;
+  if (v == null || v === '') return 'time unknown';
+  const d = new Date(typeof v === 'number' || /^\d+$/.test(v) ? +v : v);
+  return isNaN(d) ? 'time unknown' : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' })} (UTC date)`;
+}
+
 export async function toggleFirms(btn) {
   const { map } = kstate;
   if (firmsLayer) { map.removeLayer(firmsLayer); firmsLayer = null; btn.classList.remove('act'); btn.textContent = '⬤ SATELLITE HEAT'; return; }
@@ -119,29 +130,12 @@ export async function toggleFirms(btn) {
       const [lon, lat] = f.geometry.coordinates, p = f.properties || {};
       return L.circleMarker([lat, lon], { radius: 5, color: '#ffaa00', weight: 1, fillColor: '#ff8c00', fillOpacity: 0.85,
                                           pane: 'firmsPane', bubblingMouseEvents: false })
-        .bindPopup(`<b>🛰️ Satellite heat detection</b><br>${esc(p.acq_date || '')} · ${esc(p.daynight === 'N' ? 'night' : 'day')} pass<br>
+        .bindPopup(`<b>🛰️ Satellite heat detection</b><br>Detected ${esc(firmsWhen(p))} (${p.daynight === 'N' ? 'night' : 'day'} pass)<br>
                     Fire power: ${esc(p.frp ?? '—')} MW<br><span class="kdf-pnote">VIIRS, last 48 hr. Can include non-fire heat sources.</span>`);
     })).addTo(map);
     btn.textContent = `⬤ SATELLITE HEAT (${feats.length})`;
   } catch (e) {
     btn.classList.remove('act'); btn.textContent = '⬤ SATELLITE HEAT ✕';
-    btn.title = `Couldn't load: ${e.message}`;
-  }
-}
-
-export async function togglePerim(btn) {
-  const { map } = kstate;
-  if (perimLayer) { map.removeLayer(perimLayer); perimLayer = null; btn.classList.remove('act'); return; }
-  btn.classList.add('act');
-  try {
-    const d = await fetchJSON('/perimeters');
-    if (!btn.classList.contains('act')) return;
-    perimLayer = L.geoJSON({ type: 'FeatureCollection', features: d.features || [] }, {
-      style: { color: '#ff4500', weight: 1.5, fillColor: '#ff6a00', fillOpacity: 0.2, dashArray: '4 3' },
-      onEachFeature: (f, l) => l.bindPopup(`<b>${esc(f.properties?.name || 'Perimeter')}</b><br>${esc(f.properties?.acres ?? '—')} ac · NIFC mapped perimeter`),
-    }).addTo(map);
-  } catch (e) {
-    btn.classList.remove('act');
     btn.title = `Couldn't load: ${e.message}`;
   }
 }

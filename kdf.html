@@ -69,19 +69,22 @@
     <button class="kbtn klayers" id="bLayers" aria-expanded="false" title="Map layers">☰ LAYERS</button>
     <div class="kctl" id="kdfLayers">
       <button class="kbtn" id="bFirms" title="NASA VIIRS satellite heat detections, last 48 hr">⬤ SATELLITE HEAT</button>
-      <button class="kbtn" id="bPerim" title="NIFC mapped fire perimeters (mostly large fires)">⬤ PERIMETERS</button>
       <button class="kbtn" id="bImg">△ IMAGERY</button>
       <button class="kbtn" id="bFit">⤢ FIT ALL</button>
     </div>
 
-    <div id="kdfLegend">
-      <div style="letter-spacing:1.5px">KDF STATUS</div>
-      <div class="lr"><span class="lc" style="--c:var(--st-reported)"></span>Reported</div>
-      <div class="lr"><span class="lc" style="--c:var(--st-active)"></span>Active</div>
-      <div class="lr"><span class="lc" style="--c:var(--st-contained)"></span>Contained</div>
-      <div class="lr"><span class="lc dash" style="--c:var(--st-controlled)"></span>Controlled</div>
-      <div class="lr lr-dropped"><span class="lc dot" style="--c:var(--st-out)"></span>Left KDF's list</div>
-      <div class="ln">Each circle is the area the fire is somewhere inside. KDF blurs locations ~3 mi on purpose.</div>
+    <!-- Phone: the map key is hidden until this button opens it (desktop: always shown, ? adds the definitions) -->
+    <button class="kbtn kkeybtn" id="bKey" aria-expanded="false" aria-controls="kdfLegend" title="What the circles and colors mean">? KEY</button>
+    <div id="kdfLegend" role="region" aria-label="Map key">
+      <div class="lh"><span>KDF STATUS</span>
+        <button class="lkey-x" id="bKeyX" aria-expanded="false" aria-controls="kdfLegend" aria-label="Show or hide what each status means">?</button></div>
+      <div class="lr"><span class="lc" style="--c:var(--st-reported)"></span><span><b>Reported</b><span class="ld"> — KDF has a report; crews may not be on scene yet.</span></span></div>
+      <div class="lr"><span class="lc" style="--c:var(--st-active)"></span><span><b>Active</b><span class="ld"> — fire is burning and not yet contained.</span></span></div>
+      <div class="lr"><span class="lc" style="--c:var(--st-contained)"></span><span><b>Contained</b><span class="ld"> — a control line around the fire is expected to stop its spread.</span></span></div>
+      <div class="lr"><span class="lc dash" style="--c:var(--st-controlled)"></span><span><b>Controlled</b> <span class="lsm">(dashed)</span><span class="ld"> — line complete and hot spots near it cooled; the line is expected to hold.</span></span></div>
+      <div class="lr lr-dropped"><span class="lc dot" style="--c:var(--st-out)"></span><span><b>Left KDF's list</b> <span class="lsm">(dotted)</span></span></div>
+      <div class="lr"><span class="lc heat"></span><span><b>Satellite heat</b> <span class="lsm">(☰ LAYERS)</span><span class="ld"> — NASA satellite saw heat here in the last 48 h; can be a non-fire heat source.</span></span></div>
+      <div class="ln">Circle = approximate area, not the exact location. The fire is somewhere inside; KDF blurs locations ~3 mi on purpose.</div>
     </div>
 
     <div id="route" class="kroute" role="region" aria-label="En route">

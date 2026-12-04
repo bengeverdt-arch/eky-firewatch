@@ -79,20 +79,27 @@ export function fmtAcres(v) {
 export const fmtNum = v => (v == null || isNaN(v) ? '—' : String(Math.round(v)));
 
 // ── Fetch with timeout ──
-export async function fetchJSON(path, timeoutMs = 15000) {
+// Errors from a dead/slow connection get err.network = true (the health strip says "NO CONNECTION"
+// only for those). opts.res = {} → filled with { headers } of the answer (e.g. x-fw-saved from sw.js).
+export async function fetchJSON(path, timeoutMs = 15000, opts = {}) {
   const ctl = new AbortController();
   const t = setTimeout(() => ctl.abort(), timeoutMs);
+  const netErr = msg => Object.assign(new Error(msg), { network: true });
   try {
-    const res = await fetch(`${WORKER}${path}`, { signal: ctl.signal });
-    const body = await res.json().catch(() => null);
+    let res;
+    try { res = await fetch(`${WORKER}${path}`, { signal: ctl.signal }); }
+    catch (e) { throw e.name === 'AbortError' ? netErr(`timed out after ${timeoutMs / 1000}s`) : netErr(e.message || 'network error'); }
+    if (opts.res) opts.res.headers = res.headers;
+    const body = await res.json().catch(e => {               // bad JSON → null; connection died mid-answer → network
+      if (e.name === 'AbortError') throw netErr(`timed out after ${timeoutMs / 1000}s`);
+      if (e.name === 'TypeError') throw netErr(e.message || 'network error');
+      return null;
+    });
     if (!res.ok || !body || body.error) {
       const msg = body?.message ? `${body.message}${body.detail ? ` (${body.detail})` : ''}` : `HTTP ${res.status}`;
       throw new Error(msg);
     }
     return body;
-  } catch (e) {
-    if (e.name === 'AbortError') throw new Error(`timed out after ${timeoutMs / 1000}s`);
-    throw e;
   } finally {
     clearTimeout(t);
   }

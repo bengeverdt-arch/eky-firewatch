@@ -44,7 +44,8 @@ export function attachHold(el, onDone) {
     cancel();
     x0 = e.clientX; y0 = e.clientY;
     el.classList.add('holding');
-    timer = setTimeout(() => { timer = null; el.classList.remove('holding'); onDone(); }, HOLD_MS);
+    // Button redrawn/removed mid-hold (page refresh) → its lift-off can never reach us: don't act
+    timer = setTimeout(() => { timer = null; el.classList.remove('holding'); if (el.isConnected) onDone(); }, HOLD_MS);
   });
   // A finger that moves more than ~10 px is scrolling, not holding (touch keeps sending events to
   // the element it started on, so pointerleave alone wouldn't catch a swipe-then-rest)

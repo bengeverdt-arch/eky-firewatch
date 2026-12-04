@@ -76,6 +76,16 @@
 .aitem.crit{background:rgba(255,32,32,.07);border-color:rgba(255,32,32,.25);
   border-left-color:var(--red);color:#ff8080}
 .ahead{font-size:11px;font-weight:600;letter-spacing:1px;margin-bottom:2px}
+.aitem a,.amore a{color:inherit;text-decoration:underline}
+.aitem.aexp{cursor:pointer}
+.aitem.aexp:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.acaret{float:right;font-weight:400;font-size:9px;letter-spacing:.5px;opacity:.85}
+.aitem.aexp[aria-expanded="true"] .acaret{opacity:.6}
+.afull{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:7px;padding-top:7px;border-top:1px solid currentColor;
+  color:var(--text);font-size:11px;line-height:1.55;cursor:text}
+.aitem.afail{border-style:dashed;border-left-style:solid}
+.amore{font-family:var(--mono);font-size:10px;color:var(--muted);padding:2px 2px 4px}
+.alast{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;margin:6px 0 4px;text-transform:uppercase}
 
 /* ── FUEL MOISTURE ── */
 .fmsect{padding:0 14px 14px}
@@ -87,7 +97,13 @@
 .fmbars{display:flex;flex-direction:column;gap:6px}
 .fmrow{display:flex;align-items:center;gap:8px}
 .fmlbl{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:1px;
-  width:46px;flex-shrink:0;text-transform:uppercase}
+  width:96px;flex-shrink:0;text-transform:uppercase;white-space:nowrap}
+.fmbarnote{font-family:var(--mono);font-size:9px;color:var(--muted);margin-top:6px;line-height:1.4}
+.fmestnote{font-family:var(--mono);font-size:10px;color:var(--amber);margin-top:4px;line-height:1.4}
+.fmrow.nofems .fmtrack{background:none;height:auto;overflow:visible}
+.fmrow.nofems .fmtrack::after{content:'no FEMS data';font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.5px}
+.fmq{text-transform:none;letter-spacing:.3px;font-size:8.5px;color:var(--muted2)}
+#rawsSelect{font-size:11px}
 .fmtrack{flex:1;height:5px;background:var(--border2);border-radius:3px;overflow:hidden}
 .fmfill{height:100%;border-radius:3px;transition:width .7s cubic-bezier(.4,0,.2,1),background .5s}
 .fmval{font-family:var(--mono);font-size:10px;font-weight:600;
@@ -135,16 +151,24 @@
 /* ── FORECAST PANEL ── */
 .fcastp{}
 .fcastbody{padding:13px 17px;display:flex;flex-direction:column;gap:10px}
-.fcastgrid{display:grid;grid-template-columns:repeat(5,1fr);gap:8px}
-.fcastday{background:var(--s2);border:1px solid var(--border);border-radius:4px;
-  padding:10px 12px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden}
+/* One row of fixed-min-width day cards that scrolls sideways when the panel is narrow (phones) —
+   squeezing 5 cards into the width clipped numbers/units ("9" for 94%, "mp" for mph). */
+.fcastgrid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(132px,1fr);gap:8px;
+  overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x proximity;padding-bottom:4px;
+  -webkit-overflow-scrolling:touch}
+.fcastday{background:var(--s2);border:1px solid var(--border);border-radius:4px;scroll-snap-align:start;
+  padding:10px 11px;display:flex;flex-direction:column;gap:6px;position:relative;overflow:hidden;min-width:0}
+.fcast-unavail{grid-column:1/-1;align-items:center;text-align:center;padding:18px 12px;
+  font-family:var(--mono);font-size:11px;color:var(--muted);line-height:1.6}
+.fcast-unavail a{color:var(--amber)}
 .fcastday::before{content:'';position:absolute;top:0;left:0;right:0;height:2px;
   background:var(--fc-top,var(--border2))}
 .fcastdate{font-family:var(--mono);font-size:9px;letter-spacing:1.5px;
   color:var(--muted);text-transform:uppercase}
 .fcastdow{font-family:var(--cond);font-size:16px;font-weight:700;
   color:var(--text);line-height:1}
-.fcastrow{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.fcastrow{display:flex;align-items:center;justify-content:space-between;gap:2px 4px;flex-wrap:wrap}
+.fcastrow > div{white-space:nowrap;margin-left:auto}
 .fcastlbl{font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.8px;text-transform:uppercase}
 .fcastval{font-family:var(--cond);font-size:17px;font-weight:700;line-height:1;transition:color .3s}
 .fcastunit{font-family:var(--mono);font-size:9px;color:var(--muted)}
@@ -229,10 +253,15 @@
   padding:10px 16px;font-family:var(--mono);font-size:11px;color:var(--red);
   letter-spacing:.8px;font-weight:700}
 .brief-alert-banner.show{display:flex}
-.brief-text{font-family:var(--mono);font-size:10px;color:var(--muted);line-height:1.7;
+.brief-text{font-family:var(--mono);font-size:12px;color:var(--muted);line-height:1.6;
   background:var(--bg);border:1px solid var(--border2);border-radius:4px;
-  padding:12px 14px;white-space:pre-wrap;word-break:break-word;overflow-y:auto;
-  flex:1;min-height:200px}
+  padding:12px 14px;overflow-y:auto;overflow-x:hidden;flex:1;min-height:200px}
+/* Prose wraps to the screen; only fixed-width table blocks (column-aligned lines) keep their
+   columns, with sideways scroll inside the block (js/firebrief.js renderBriefText) */
+.bt-prose{white-space:normal;overflow-wrap:anywhere}
+.bt-gap{height:.8em}
+.bt-table{white-space:pre;overflow-x:auto;-webkit-overflow-scrolling:touch;margin:2px -4px;padding:4px;
+  border-left:2px solid var(--border2);background:rgba(127,127,127,.04)}
 .brief-text::-webkit-scrollbar{width:4px}
 .brief-text::-webkit-scrollbar-track{background:var(--s2)}
 .brief-text::-webkit-scrollbar-thumb{background:var(--border2)}
@@ -266,3 +295,6 @@
 .gloss-item.flash{border-color:var(--amber);background:rgba(255,171,0,.08)}
 .gloss-term{font-family:var(--mono);font-size:11px;color:var(--text);margin-bottom:3px}
 .gloss-def{font-family:var(--body);font-size:12px;color:var(--muted);line-height:1.5}
+
+/* iOS zooms the page into any focused text field / select under 16 px (kept last so it wins) */
+@media(max-width:880px),(pointer:coarse){#rawsSelect,#glossSearch{font-size:16px}}

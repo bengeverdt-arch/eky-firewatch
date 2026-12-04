@@ -5,15 +5,15 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EKY Fire Radar</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css"/>
-<link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css"/>
+<link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css"/>
+<link rel="stylesheet" href="vendor/leaflet.markercluster-1.5.3/MarkerCluster.css"/>
+<link rel="stylesheet" href="vendor/leaflet.markercluster-1.5.3/MarkerCluster.Default.css"/>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
 <link rel="stylesheet" href="css/map.css">
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="vendor/leaflet-1.9.4/leaflet.js"></script>
+<script src="vendor/leaflet.markercluster-1.5.3/leaflet.markercluster.js"></script>
 </head>
 
 <body>
@@ -82,9 +82,14 @@
     <div class="hbadge"><span class="hblbl">UPDATED</span><span class="hbval" id="hUpdated">—</span></div>
     <div class="livepill"><div class="ldot"></div><span>NWS + FEMS</span></div>
     <button class="briefbtn" id="briefBtn" onclick="openBrief()">📋 FIRE BRIEF</button>
-    <button class="themebtn" id="themeBtn" onclick="toggleTheme()">☀ DAY MODE</button>
     <button class="glossbtn" onclick="openGlossary()">? GLOSSARY</button>
-    <button class="diagbtn" onclick="openDiag()">🔧 DIAGNOSTICS</button>
+    <div class="hmenu" id="hMenu">
+      <button class="hmenubtn" id="hMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="hMenuList" title="More: day/night mode, diagnostics">⋯</button>
+      <div class="hmenulist" id="hMenuList" role="menu" hidden>
+        <button class="themebtn" id="themeBtn" role="menuitem" onclick="toggleTheme()">☀ DAY MODE</button>
+        <button class="diagbtn" role="menuitem" onclick="openDiag()">🔧 DIAGNOSTICS</button>
+      </div>
+    </div>
     <div class="hclock" id="clk"></div>
   </div>
 </header>
@@ -128,7 +133,7 @@
       <div class="wxcard" style="--cc:#9b59b6">
         <span class="wclbl">Wind Gust</span>
         <span class="wcval" id="wGust">--</span><span class="wcunit">mph</span>
-        <span class="wcsub">Peak gust</span>
+        <span class="wcsub" id="wGustSub">Peak gust</span>
         <span class="wcsrc" id="wGustSrc"></span>
       </div>
       <div class="wxcard" style="--cc:#00b894">
@@ -140,7 +145,7 @@
       <div class="wxcard" style="--cc:#fdcb6e">
         <span class="wclbl">Precip (1hr)</span>
         <span class="wcval" id="wPrecip">--</span><span class="wcunit">in</span>
-        <span class="wcsub">Last hour</span>
+        <span class="wcsub" id="wPrecipSub">Last hour</span>
         <span class="wcsrc" id="wPrecipSrc"></span>
       </div>
     </div>
@@ -151,7 +156,7 @@
       <div style="padding:8px 17px 4px;border-bottom:1px solid var(--border)">
   <select id="rawsSelect" onchange="changeStation(this.value)"
     style="width:100%;background:var(--s2);border:1px solid var(--border2);color:var(--text);
-    font-family:var(--mono);font-size:10px;padding:5px 8px;border-radius:3px;cursor:pointer">
+    font-family:var(--mono);padding:5px 8px;border-radius:3px;cursor:pointer">
     <optgroup label="── EASTERN KY ──">
       <option value="157201">Peabody · USFS · 1473ft</option>
       <option value="152001">Triangle Mtn · USFS · 1364ft</option>
@@ -173,11 +178,13 @@
 </div>
       <div id="fmSrc" class="fmsrc" style="color:var(--muted);font-style:italic;font-family:var(--mono);font-size:9px">Fetching FEMS RAWS data...</div>
       <div class="fmbars">
-        <div class="fmrow"><span class="fmlbl" data-term="1HR">1-hr</span><div class="fmtrack"><div class="fmfill" id="fm1b"></div></div><span class="fmval" id="fm1v">—</span></div>
-        <div class="fmrow"><span class="fmlbl" data-term="10HR">10-hr</span><div class="fmtrack"><div class="fmfill" id="fm10b"></div></div><span class="fmval" id="fm10v">—</span></div>
+        <div class="fmrow"><span class="fmlbl" data-term="1HR">1-hr<span class="fmq"> (daily min)</span></span><div class="fmtrack"><div class="fmfill" id="fm1b"></div></div><span class="fmval" id="fm1v">—</span></div>
+        <div class="fmrow"><span class="fmlbl" data-term="10HR">10-hr<span class="fmq"> (daily min)</span></span><div class="fmtrack"><div class="fmfill" id="fm10b"></div></div><span class="fmval" id="fm10v">—</span></div>
         <div class="fmrow"><span class="fmlbl" data-term="100HR">100-hr</span><div class="fmtrack"><div class="fmfill" id="fm100b"></div></div><span class="fmval" id="fm100v">—</span></div>
         <div class="fmrow"><span class="fmlbl" data-term="1000HR">1000-hr</span><div class="fmtrack"><div class="fmfill" id="fm1000b"></div></div><span class="fmval" id="fm1000v">—</span></div>
       </div>
+      <div class="fmbarnote">Bar length shows the moisture number only — not a danger rating.</div>
+      <div id="fmEstNote" class="fmestnote" style="display:none"></div>
       <div id="fmContext" class="fmctx"></div>
       <div class="fmextra">
         <div class="fmextra-cell"><div class="fmextra-lbl" data-term="ERC">ERC</div><div class="fmextra-val" id="fmERC">—</div></div>
@@ -189,7 +196,7 @@
 
   <!-- DANGER PANEL — official indices + context, no invented rating -->
   <div class="panel dangp">
-    <div class="ph"><span class="ptitle">FIRE DANGER INDICES</span><span class="pbadge" data-term="NFDRS">NFDRS · FEMS</span></div>
+    <div class="ph"><span class="ptitle">FIRE DANGER INDICES</span><span class="pbadge" data-term="NFDRS">NFDRS 2016 · Fuel Model Y · FEMS</span></div>
     <div class="dangbody">
       <div class="dintro" id="dIntro">Official NFDRS values from the selected RAWS, compared with the same time of year in past seasons.</div>
       <div class="idxcard">
@@ -242,8 +249,6 @@
       <div class="map-controls">
         <button class="mlayer act" id="lyrRaws"  onclick="toggleMapLayer('raws',this)">⬤ RAWS</button>
         <button class="mlayer" id="lyrFirms" onclick="toggleMapLayer('firms',this)">⬤ FIRMS</button>
-        <button class="mlayer" id="lyrFires" onclick="toggleMapLayer('fires',this)">⬤ INCIDENTS</button>
-        <button class="mlayer act" id="lyrPerim" onclick="toggleMapLayer('perimeters',this)">⬤ PERIMETERS</button>
         <button class="mlayer"     id="lyrFuel"  onclick="toggleMapLayer('landfire',this)">⬤ FUEL MODEL</button>
         <button class="mlayer"     id="lyrRadar" onclick="toggleMapLayer('radar',this)">⬤ RADAR</button>
         <button class="mlayer"     id="lyrStFm"  onclick="toggleFmLayer('stations',this)" title="Color RAWS dots by daily minimum 10-hr fuel moisture (FEMS)">⬤ STATION FM</button>
@@ -268,13 +273,12 @@
       </div>
       <div id="mapLegend">
         <div style="font-family:var(--mono);font-size:9px;letter-spacing:1.5px;color:var(--muted);margin-bottom:6px">LEGEND</div>
-        <div class="legrow"><div class="legdot" style="background:#ff2020"></div><span>IRWIN Fire Incident</span></div>
         <div class="legrow"><div class="legdot" style="background:rgba(255,140,0,.85)"></div><span>FIRMS Hotspot</span></div>
-        <div class="legrow"><div class="legdot" style="background:#ffab00;border:2px solid #ff4500"></div><span>RAWS (active)</span></div>
-        <div class="legrow"><div class="legdot" style="background:#3d3000;border:1.5px solid #ffab00"></div><span>RAWS (inactive)</span></div>
+        <div class="legrow"><div class="legdot" style="background:#ffab00;border:2px solid #ff4500"></div><span>RAWS (selected for fuel moisture)</span></div>
+        <div class="legrow"><div class="legdot" style="background:#3d3000;border:1.5px solid #ffab00"></div><span>RAWS (other stations)</span></div>
         <div class="legrow"><div class="legdot" style="background:rgba(0,229,160,.4);border:2px solid #00e5a0"></div><span>Your Location</span></div>
         <div id="fuelLegend" style="display:none;margin-top:6px;border-top:1px solid var(--border);padding-top:6px">
-          <div style="font-family:var(--mono);font-size:8px;letter-spacing:1px;color:var(--muted);margin-bottom:4px">FBFM40 FUEL MODELS</div>
+          <div style="font-family:var(--mono);font-size:8px;letter-spacing:1px;color:var(--muted);margin-bottom:4px"><span data-term="LANDFIRE">FBFM40 FUEL MODELS</span></div>
           <div class="legrow"><div class="legdot" style="background:#b8b8b8"></div><span>NB — Non-Burnable</span></div>
           <div class="legrow"><div class="legdot" style="background:#e8e800"></div><span>GR — Grass</span></div>
           <div class="legrow"><div class="legdot" style="background:#e8c000"></div><span>GS — Grass-Shrub</span></div>
@@ -282,6 +286,7 @@
           <div class="legrow"><div class="legdot" style="background:#c8a060"></div><span>TU — Timber Understory</span></div>
           <div class="legrow"><div class="legdot" style="background:#785030"></div><span>TL — Timber Litter</span></div>
           <div class="legrow"><div class="legdot" style="background:#a000a0"></div><span>SB — Slash-Blowdown</span></div>
+          <div class="fuel-leg-note">LANDFIRE often maps EKY hardwood as timber litter (TL1/TL3/TL5/TL8). On the ground it's usually TL2/TL6 (FBFM40) or FM9 (Anderson 13) — verify.</div>
         </div>
       </div>
     </div>
@@ -311,7 +316,7 @@
   <div class="disc">⚠️ OPERATIONAL DISCLAIMER — Informational aid only. Weather from closest available NWS observation station. Fuel moisture from selected FEMS RAWS station. Always verify with dispatch and qualified FBAN before any suppression decisions.</div>
   <div class="fbar">
     <span>EKY FIRE RADAR v5.0 — East Kentucky Wildfire Ops</span>
-    <span><a href="https://kdf.firesponse.com/public/" target="_blank">KDF</a> · <a href="https://api.weather.gov" target="_blank">NWS</a> · <a href="https://fems.fs2c.usda.gov" target="_blank">FEMS</a> · <a href="https://firms.modaps.eosdis.nasa.gov" target="_blank">FIRMS</a> · <a href="https://irwin.doi.gov" target="_blank">IRWIN</a></span>
+    <span><a href="https://kdf.firesponse.com/public/" target="_blank">KDF</a> · <a href="https://api.weather.gov" target="_blank">NWS</a> · <a href="https://fems.fs2c.usda.gov" target="_blank">FEMS</a> · <a href="https://firms.modaps.eosdis.nasa.gov" target="_blank">FIRMS</a></span>
     <span id="fTime"></span>
   </div>
 </footer>

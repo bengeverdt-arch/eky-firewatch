@@ -6,9 +6,9 @@
 const TERMS = [
   // ── Fuel moisture ──
   { key:'FM',     sec:'Fuel Moisture', term:'Dead Fuel Moisture (FM)',
-    def:'Water in dead fuels as a percent of dry weight. Lower = drier = easier ignition and faster spread. Single digits in fine fuels is serious.' },
+    def:'Water in dead fuels as a percent of dry weight. Lower = drier = easier ignition and faster spread. Single digits in fine fuels is serious. The "hr" in 1-hr, 10-hr, 100-hr and 1000-hr is the timelag: about how long that size of fuel takes to make ~2/3 of its change toward the air’s moisture. The 1-hr and 10-hr values shown are the FEMS daily minimum.' },
   { key:'1HR',    sec:'Fuel Moisture', term:'1-hr Fuels',
-    def:'Dead fuels under ¼" diameter — grass, leaf litter, needles, twigs. React to RH within about an hour. Drives ignition and how fast a fire takes off. Below 8% is critical; below 5% expect aggressive behavior from first ignition.' },
+    def:'Dead fuels under ¼" diameter — grass, leaf litter, needles, twigs. React to RH within about an hour. Drives ignition and how fast a fire takes off. The official Kentucky number is 10-hr fuels at 8% or less — one of the three NWS Jackson Red Flag criteria (with RH ≤ 25% and 20-ft wind ≥ 15 mph).' },
   { key:'10HR',   sec:'Fuel Moisture', term:'10-hr Fuels',
     def:'Dead fuels ¼"–1" diameter — small branches and sticks. Respond over a day or so. Carry fire into brush and ladder fuels.' },
   { key:'100HR',  sec:'Fuel Moisture', term:'100-hr Fuels',
@@ -34,11 +34,11 @@ const TERMS = [
 
   // ── Weather ──
   { key:'RH',     sec:'Weather', term:'RH — Relative Humidity',
-    def:'How saturated the air is with moisture. Fine fuels follow RH within an hour. Below 25–30% is a key fire weather threshold in Kentucky.' },
+    def:'How saturated the air is with moisture. Fine fuels follow RH within an hour. NWS Jackson Red Flag RH criterion: 25% or less.' },
   { key:'DEW',    sec:'Weather', term:'Dewpoint',
     def:'Temperature at which air becomes saturated. Low dewpoints mean dry air and low overnight RH recovery.' },
   { key:'RFW',    sec:'Weather', term:'Red Flag Warning / Fire Weather Watch',
-    def:'NWS alerts for critical fire weather — usually low RH combined with strong wind on dry fuels. A Watch means conditions are possible in 12–72 hours; a Warning means they are occurring or imminent.' },
+    def:'NWS alerts for critical fire weather — usually low RH combined with strong wind on dry fuels. A Watch means a high chance of Red Flag conditions starting in 18–96 hours (NWS Jackson criteria); a Warning means they are occurring or imminent.' },
   { key:'20FT',   sec:'Weather', term:'20-ft Wind / Midflame Wind',
     def:'Fire weather forecasts give wind 20 ft above vegetation. Wind at flame height (midflame) under a forest canopy is much lower — often 10–20% of 20-ft wind in timber.' },
   { key:'MIXHGT', sec:'Weather', term:'Mixing Height',
@@ -66,17 +66,15 @@ const TERMS = [
   { key:'NWS',    sec:'Data Sources', term:'NWS — National Weather Service',
     def:'Source of current observations, the 5-day forecast, alerts, and the Fire Weather Planning Forecast.' },
   { key:'FIRMS',  sec:'Data Sources', term:'FIRMS / VIIRS',
-    def:'NASA satellite heat detections. VIIRS passes roughly twice a day. A hotspot can be a wildfire, prescribed burn, or industrial heat — confirm before acting.' },
+    def:'NASA satellite heat detections from three VIIRS satellites, each passing about twice a day — several looks per day, clustered around ~1–3 AM and ~1–3 PM. A hotspot can be a wildfire, prescribed burn, or industrial heat — confirm before acting.' },
   { key:'FRP',    sec:'Data Sources', term:'FRP — Fire Radiative Power',
     def:'Heat output of a satellite detection in megawatts. Bigger = more intense burning in that pixel.' },
-  { key:'IRWIN',  sec:'Data Sources', term:'IRWIN / WFIGS',
-    def:'National interagency incident records and perimeters (NIFC). Year-to-date — includes contained and out fires, not just active ones.' },
   { key:'LANDFIRE', sec:'Data Sources', term:'LANDFIRE',
     def:'National vegetation and fuels mapping (USGS/USFS). Updated about annually. Known to misclassify EKY hardwood stands as conifer litter — verify on the ground.' },
 
   // ── Fire behavior ──
   { key:'FBFM40', sec:'Fire Behavior', term:'FBFM40 — Scott & Burgan 40 Fuel Models',
-    def:'Standard fuel model set: GR grass, GS grass-shrub, SH shrub, TU timber-understory, TL timber litter, SB slash-blowdown, NB non-burnable. EKY hardwoods are typically TL2, TL6, or FM9.' },
+    def:'Standard fuel model set: GR grass, GS grass-shrub, SH shrub, TU timber-understory, TL timber litter, SB slash-blowdown, NB non-burnable. EKY hardwoods are typically TL2/TL6 (FBFM40) or FM9 (Anderson 13 hardwood litter).' },
   { key:'ROS',    sec:'Fire Behavior', term:'ROS — Rate of Spread',
     def:'How fast the head of the fire moves, in ft/min (88 ft/min = 1 mph). Increases sharply with wind and uphill slope.' },
   { key:'FL',     sec:'Fire Behavior', term:'Flame Length',
