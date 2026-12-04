@@ -2,7 +2,7 @@
 import { state } from './state.js';
 import { workerFetch } from './api.js';
 import { esc } from './diag.js';
-import { idxColor, RF_RH, RF_WIND } from './calc.js';
+import { idxColor, RF_RH, RF_WIND, d2c } from './calc.js';
 
 // ── Front detection ──
 // Cardinal/intercardinal directions → degrees
@@ -24,28 +24,26 @@ function buildFrontNote(wx, days) {
   const fDir1 = days[1]?.windDir != null ? DIR_DEG[days[1].windDir] : null;
   // Direction changes in light/variable wind (under 8 mph) aren't operationally meaningful
   const w0 = days[0]?.wind, w1 = days[1]?.wind;
-  const windShift = (w1 != null && w1 >= 8) && (
-    (windDirDeg != null && wind >= 8 && fDir1 != null && angDiff(windDirDeg, fDir1) >= 90) ||
-    (fDir0      != null && w0 != null && w0 >= 8 && fDir1 != null && angDiff(fDir0, fDir1) >= 90)
-  );
+  const nowShift = windDirDeg != null && wind >= 8 && fDir1 != null && angDiff(windDirDeg, fDir1) >= 90;
+  const fcShift  = fDir0 != null && w0 != null && w0 >= 8 && fDir1 != null && angDiff(fDir0, fDir1) >= 90;
+  const windShift = (w1 != null && w1 >= 8) && (nowShift || fcShift);
 
-  // ── Classify ──
-
-  // Wind direction shift forecast (the post-/pre-frontal banners were removed — owner decision)
+  // Plain facts only — what NWS forecasts / the station reports, no advice (owner decision 2026-12-04)
+  const when = d => d?.periodName || d?.date || '';
   if (windShift) {
+    const to = `${days[1].windDir} ${when(days[1])} (${w1} mph)`;
     return {
-      level: 'caution',
-      head:  'WIND DIRECTION SHIFT FORECAST',
-      body:  'Wind direction is forecast to change significantly over the next 24 hours. Escape routes and fire perimeter assignments that are safe under current winds may not be safe under the forecast wind. Re-evaluate anchor points, escape routes, and safety zone viability under the new wind direction before committing crews.',
+      level: 'info',
+      head:  'WIND DIRECTION CHANGE IN FORECAST',
+      body:  nowShift ? `Wind now from ${d2c(windDirDeg)} (station) → NWS forecast from ${to}.`
+                      : `NWS forecast wind from ${days[0].windDir} ${when(days[0])} → from ${to}.`,
     };
   }
-
-  // Gusty/erratic winds (gust ≥ 1.7× sustained)
   if (erraticNow) {
     return {
       level: 'info',
-      head:  'GUSTY / ERRATIC WINDS',
-      body:  'High gust-to-sustained wind ratio indicates unstable air and variable surface winds. Fire direction becomes unpredictable — the head of the fire can shift rapidly, spotting distance increases, and the "safe" flank can become the active flank. Widen your safety margins, stay on a solid anchor, and keep your escape route behind you.',
+      head:  'GUSTS WELL ABOVE SUSTAINED WIND',
+      body:  `Station reports gusts ${Math.round(gust)} mph with sustained wind ${Math.round(wind)} mph.`,
     };
   }
 
@@ -58,8 +56,8 @@ function renderFrontNote(note) {
   if (!note) { el.style.display = 'none'; return; }
   el.className = `front-note fn-${note.level}`;
   el.innerHTML =
-    `<div class="fn-head"><span class="fn-dot"></span><span class="fn-headline">${note.head}</span></div>` +
-    `<div class="fn-body">${note.body}</div>`;
+    `<div class="fn-head"><span class="fn-dot"></span><span class="fn-headline">${esc(note.head)}</span></div>` +
+    `<div class="fn-body">${esc(note.body)}</div>`;
   el.style.display = 'block';
 }
 
