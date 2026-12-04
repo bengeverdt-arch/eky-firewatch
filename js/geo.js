@@ -85,6 +85,7 @@ function gpsPosition() {
 
 // Pick best RAWS for the current location (no fetch — loadAll fetches FEMS after)
 async function selectRaws() {
+  const startStation = state.FEMS_STATION; // user may pick a station while elevation loads
   const userElev = await getUserElevation(state.LAT, state.LON);
   if (userElev != null) DIAG.info('GEO', `Ground elevation: ${Math.round(userElev)} ft`);
   else DIAG.warn('GEO', 'Elevation unavailable — scoring by distance only');
@@ -94,6 +95,7 @@ async function selectRaws() {
     const score = scoreStation(s, state.LAT, state.LON, userElev);
     if (score < bestScore) { bestScore = score; best = s; }
   }
+  if (state.FEMS_STATION !== startStation) { DIAG.info('GEO', 'Station picked by hand during lookup — kept'); return; }
   if (best && best.id !== state.FEMS_STATION) {
     const distMi  = haverMi(state.LAT, state.LON, best.lat, best.lon).toFixed(1);
     const elevStr = userElev != null ? `, your elev ~${Math.round(userElev)} ft` : '';

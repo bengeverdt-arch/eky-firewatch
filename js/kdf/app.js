@@ -34,11 +34,16 @@ const SAVE_KEY = 'fwKdfLast', SAVE_MAX_DAYS = 7;
 function saveList(d) {
   try { store.set(SAVE_KEY, JSON.stringify({ t: Date.now(), d })); } catch { /* storage full — skip */ }
 }
+// allIncidents = everything /kdf sent (incl. recently dropped); incidents = what the screen shows
+function setIncidents(features) {
+  kstate.allIncidents = features.map(normalize).filter(Boolean);
+  kstate.incidents = kstate.showDropped ? kstate.allIncidents : kstate.allIncidents.filter(i => i.inFeed);
+}
 function restoreList() {
   try {
     const s = JSON.parse(store.get(SAVE_KEY) || 'null');
     if (!s || !Array.isArray(s.d?.features) || Date.now() - s.t > SAVE_MAX_DAYS * 864e5) return;
-    kstate.incidents = s.d.features.map(normalize).filter(Boolean);
+    setIncidents(s.d.features);
     kstate.meta = s.d.meta || null;
     kstate.lastLoadOk = new Date(s.t);   // the health strip ages everything from this
     kstate.fromSaved = true;             // until the first fresh load succeeds
@@ -70,7 +75,7 @@ function autoMaps(force) {
   autoAt = { lat, lon, source };
   // fresh = the list on screen came over the network, without error, less than 5 min ago
   const fresh = !kstate.lastLoadError && !kstate.fromSaved && !!kstate.lastLoadOk && minutesSince(kstate.lastLoadOk) < 5;
-  syncMaps({ incidents: kstate.incidents, me: kstate.me, fresh }).catch(() => {});
+  syncMaps({ incidents: kstate.allIncidents || kstate.incidents, me: kstate.me, fresh }).catch(() => {});
 }
 
 // ── Normalize one /kdf feature into what the UI uses ──
@@ -216,9 +221,11 @@ async function load() {
   loading = true;
   const respP = loadResponded(); // in parallel with /kdf; awaited before the drawer re-renders
   try {
-    const d = await fetchJSON(kstate.showDropped ? `/kdf?v=${API_V}&dropped=1&days=${DROPPED_DAYS}` : `/kdf?v=${API_V}`);
+    // Always ask for recently dropped fires: saved-map cleanup needs their drop time even when
+    // + DROPPED is off (they are filtered out of the screen list below)
+    const d = await fetchJSON(`/kdf?v=${API_V}&dropped=1&days=${DROPPED_DAYS}`);
     if (!Array.isArray(d.features)) throw new Error('bad response');
-    kstate.incidents = d.features.map(normalize).filter(Boolean);
+    setIncidents(d.features);
     kstate.meta = d.meta || null;
     kstate.lastLoadOk = new Date();
     kstate.lastLoadError = null;
@@ -248,6 +255,7 @@ async function load() {
 }
 
 // ── Selection ──
+let closeKey = () => {}; // set once the map key is wired up; the key must not cover the fire card
 function select(num, fly) {
   const i = kstate.incidents.find(x => x.number === num);
   if (!i) return;
@@ -257,6 +265,7 @@ function select(num, fly) {
   render();
   if (fly) flyTo(i);
   setListOpen(false); // phone: picking a fire from the list shows it on the map
+  closeKey();
   openDrawer(i);
   setHash(num);
 }
@@ -413,6 +422,11 @@ window.addEventListener('DOMContentLoaded', async () => {
     for (const b of [keyBtn, keyX]) b.setAttribute('aria-expanded', String(open));
     keyX.textContent = open ? '✕' : '?';
   };
+  closeKey = () => { if (legend.classList.contains('open')) setKey(false); };
+  // List or EN ROUTE opening on a phone covers/hides "? KEY" — close the key with it
+  new MutationObserver(() => {
+    if (document.body.classList.contains('kdf-list-open') || document.body.classList.contains('kdf-route-open')) closeKey();
+  }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   keyBtn.addEventListener('click', e => { e.stopPropagation(); setKey(!legend.classList.contains('open')); });
   keyX.addEventListener('click', e => { e.stopPropagation(); setKey(!legend.classList.contains('open')); });
   document.addEventListener('click', e => { if (!e.target.closest('#kdfLayers, #bLayers')) closeLayers(); });

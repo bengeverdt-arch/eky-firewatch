@@ -29,7 +29,8 @@ const FETCH_TIMEOUT_MS = 20000;
 const RETRY_WAITS_MS   = [0, 2000, 6000];                     // 3 attempts
 const POLL_LOG_KEEP_DAYS = 30;
 const STALE_AFTER_MIN    = 20; // /kdf serves the DB only if a poll succeeded this recently
-const MIN_POLL_GAP_MS    = 4 * 60e3; // cron is every 5 min; a poll closer than this to the last is a duplicate
+const MIN_POLL_GAP_MS    = 3 * 60e3; // cron is every 5 min; a poll closer than this to the last is a duplicate
+                                     // (3 not 4 min: a late cron run must not make the next on-time one look like a dup)
 
 // Fields that define a "change". Anything else (raw_json, source_updated_at…) is refreshed
 // silently without creating an event.
@@ -197,6 +198,7 @@ const same = (a, b) => (a ?? null) === (b ?? null) || (a != null && b != null &&
 export async function pollKDF(env) {
   const t0 = Date.now();
   const now = new Date(t0).toISOString();
+  let claimId = null; // id of this run's kdf_poll_log row (claimed at start)
   const log = { feed_count: null, valid_count: null, skipped_count: null,
                 new_count: 0, updated_count: 0, dropped_count: 0, returned_count: 0, note: null };
 
@@ -204,13 +206,18 @@ export async function pollKDF(env) {
     if (!env.DB) throw new Error('D1 binding "DB" is not configured in wrangler.toml');
     const db = env.DB;
 
-    // A second cron (duplicate deploy/trigger) firing seconds after the first: do nothing, log
-    // nothing. Polls are meant to be 5 min apart, so anything under MIN_POLL_GAP_MS is a duplicate.
-    const lastPoll = await db.prepare(`SELECT ran_at FROM kdf_poll_log ORDER BY id DESC LIMIT 1`).first();
-    if (lastPoll && t0 - Date.parse(lastPoll.ran_at) < MIN_POLL_GAP_MS) {
-      console.log(`[KDF] skip: last poll ${Math.round((t0 - Date.parse(lastPoll.ran_at)) / 1000)}s ago (duplicate trigger)`);
-      return { ok: true, skipped: 'duplicate', last_poll_at: lastPoll.ran_at };
+    // A second cron (duplicate deploy/trigger) firing at about the same time: do nothing, log
+    // nothing. Claim this run's slot up front with ONE atomic statement (ok = 2 = running), so two
+    // runs that start together can't both pass; the row is filled in when the poll ends.
+    const claim = await db.prepare(
+      `INSERT INTO kdf_poll_log (ran_at, ok, note)
+       SELECT ?, 2, 'running' WHERE NOT EXISTS (SELECT 1 FROM kdf_poll_log WHERE ran_at > ?)`
+    ).bind(now, new Date(t0 - MIN_POLL_GAP_MS).toISOString()).run();
+    if (!claim.meta?.changes) {
+      console.log(`[KDF] skip: another poll ran in the last ${MIN_POLL_GAP_MS / 60e3} min (duplicate trigger)`);
+      return { ok: true, skipped: 'duplicate' };
     }
+    claimId = claim.meta.last_row_id;
 
     const { records, total, skipped, skippedNumbers, duplicates } = await fetchKdfFeed();
     log.feed_count = total;
@@ -346,11 +353,11 @@ export async function pollKDF(env) {
     // above still stand (harmless — the next poll logs normally).
     await db.batch([
       db.prepare(
-        `INSERT INTO kdf_poll_log (ran_at, ok, duration_ms, feed_count, valid_count, skipped_count,
-                                   new_count, updated_count, dropped_count, returned_count, note)
-         VALUES (?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(now, Date.now() - t0, log.feed_count, log.valid_count, log.skipped_count,
-             log.new_count, log.updated_count, log.dropped_count, log.returned_count, log.note),
+        `UPDATE kdf_poll_log SET ok = 1, duration_ms = ?, feed_count = ?, valid_count = ?, skipped_count = ?,
+                                 new_count = ?, updated_count = ?, dropped_count = ?, returned_count = ?, note = ?
+         WHERE id = ?`
+      ).bind(Date.now() - t0, log.feed_count, log.valid_count, log.skipped_count,
+             log.new_count, log.updated_count, log.dropped_count, log.returned_count, log.note, claimId),
       db.prepare(`DELETE FROM kdf_poll_log WHERE ran_at < ?`)
         .bind(new Date(t0 - POLL_LOG_KEEP_DAYS * 864e5).toISOString()),
     ]);
@@ -366,11 +373,17 @@ export async function pollKDF(env) {
     // no incident writes happened (the batch is all-or-nothing).
     console.error(`[KDF] POLL FAILED: ${e.message}`);
     try {
-      await env.DB?.prepare(
-        `INSERT INTO kdf_poll_log (ran_at, ok, duration_ms, feed_count, valid_count, skipped_count, error)
-         VALUES (?, 0, ?, ?, ?, ?, ?)`
-      ).bind(now, Date.now() - t0, log.feed_count, log.valid_count, log.skipped_count,
-             String(e.message).slice(0, 500)).run();
+      const errMsg = String(e.message).slice(0, 500);
+      await (claimId != null
+        ? env.DB.prepare(
+            `UPDATE kdf_poll_log SET ok = 0, duration_ms = ?, feed_count = ?, valid_count = ?, skipped_count = ?,
+                                     note = NULL, error = ? WHERE id = ?`
+          ).bind(Date.now() - t0, log.feed_count, log.valid_count, log.skipped_count, errMsg, claimId)
+        : env.DB?.prepare(
+            `INSERT INTO kdf_poll_log (ran_at, ok, duration_ms, feed_count, valid_count, skipped_count, error)
+             VALUES (?, 0, ?, ?, ?, ?, ?)`
+          ).bind(now, Date.now() - t0, log.feed_count, log.valid_count, log.skipped_count, errMsg)
+      )?.run();
     } catch (logErr) {
       console.error(`[KDF] could not write failure to poll log: ${logErr.message}`);
     }

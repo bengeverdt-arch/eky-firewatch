@@ -15,7 +15,7 @@ let rawsMarkers  = {}; // id → L.marker
 export function initLeafletMap() {
   DIAG.info('MAP', 'Initializing Leaflet map');
   state.kyMap = L.map('kyMapDiv', { center: [37.4, -83.8], zoom: 7 });
-  setTimeout(() => state.kyMap.invalidateSize(), 500);
+  setTimeout(() => state.kyMap?.invalidateSize(), 500);
 
   // Reference (roads/labels) pane — above LANDFIRE (250) so labels stay readable,
   // below vector overlays (400). Non-interactive so clicks reach the map.

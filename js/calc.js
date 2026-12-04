@@ -5,7 +5,8 @@
 import { state } from './state.js';
 
 // ── Color helpers ──
-export const c_T  = v => v>95?'var(--red)':v>85?'var(--orange)':v>75?'var(--amber)':'var(--text)';
+// Temperature has no official fire threshold here, so it is never colored
+export const c_T  = () => 'var(--text)';
 // RH and wind: colored only at the NWS Jackson Red Flag numbers (RH ≤ 25%, wind ≥ 15 mph); neutral otherwise
 export const RF_RH = 25, RF_WIND = 15, RF_10HR = 8;
 export const c_RH = v => v<=RF_RH?'var(--red)':'var(--text)';

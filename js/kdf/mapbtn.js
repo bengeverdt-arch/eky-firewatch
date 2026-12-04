@@ -254,7 +254,7 @@ export async function syncMaps(args) {
   if (me.source !== 'gps' && me.source !== 'manual') return;       // London default isn't "you"
   const have = new Set(saved.map(e => e.num)), now = Date.now();
   const pick = incidents
-    .filter(i => i.ongoing && i.dist <= AUTO_MI && !have.has(i.number))
+    .filter(i => i.inFeed && i.ongoing && i.dist <= AUTO_MI && !have.has(i.number))
     .filter(i => {
       const s = builds.get(i.number)?.state;
       if (s === 'building' || s === 'done') return false;

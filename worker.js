@@ -34,6 +34,7 @@ const NO_CACHE = new Set(['/kdf/responded', '/health']);
 const COORD_ROUTES = new Set(['/nws', '/forecast', '/alerts', '/fire-brief']);
 
 const UPSTREAM_TIMEOUT_MS = 10000;
+const SLOW_UPSTREAM_MS    = 25000; // /fems-clim (20-yr CSV) and /fm-stations — slow, but edge-cached 24 h
 const OBS_MAX_AGE_MS      = 2 * 3600e3; // /nws ignores observations older than 2 h
 const MAX_STATION_MI      = 25;         // /nws never uses a station (NWS or METAR) farther than this
 
@@ -60,8 +61,9 @@ function err(message, detail = '', status = 502) {
 
 // Every upstream fetch goes through this so a hung source can't hold the request open.
 // A timeout rejects with a TimeoutError, which the router turns into a 504.
-function upstream(resource, init = {}) {
-  return fetch(resource, { ...init, signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS) });
+// The timer also covers reading the body, so big FEMS downloads get a longer limit (SLOW_UPSTREAM_MS).
+function upstream(resource, init = {}, ms = UPSTREAM_TIMEOUT_MS) {
+  return fetch(resource, { ...init, signal: AbortSignal.timeout(ms) });
 }
 
 // Validate ?lat=&lon= and round to 3 decimals (~100 m) in place, so GPS jitter shares one
@@ -581,8 +583,8 @@ async function handleForecast(url) {
     } else {
       const existing = dayMap.get(date);
       if (existing) {
-        // Backfill RH from nighttime if daytime lacked it
-        if (existing.rh == null) existing.rh = p.relativeHumidity?.value ?? null;
+        // Night RH is usually the day's HIGH — keep it only as a last resort (after the hourly min)
+        if (existing.rh == null) existing.nightRh = p.relativeHumidity?.value ?? null;
       } else {
         // "Tonight" case - no daytime period for this date yet
         dayMap.set(date, {
@@ -602,9 +604,9 @@ async function handleForecast(url) {
 
   // Fill any still-null RH from hourly data
   for (const [date, day] of dayMap) {
-    if (day.rh == null && hourlyRH.has(date)) {
-      day.rh = hourlyRH.get(date);
-    }
+    if (day.rh == null && hourlyRH.has(date)) day.rh = hourlyRH.get(date);
+    if (day.rh == null && day.nightRh != null) day.rh = day.nightRh;
+    delete day.nightRh;
   }
 
   const days = [...dayMap.values()].slice(0, 5);
@@ -817,7 +819,7 @@ async function handleFemsClim(url) {
   const firstYr = lastYr - 19;
   const apiUrl  = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${firstYr}-01-01&endDate=${lastYr}-12-31&dataFormat=csv&stationIds=${station}&fuelModels=Y`;
 
-  const res = await upstream(apiUrl);
+  const res = await upstream(apiUrl, {}, SLOW_UPSTREAM_MS);
   if (!res.ok) return err('FEMS history fetch failed', `HTTP ${res.status}`);
   const lines = (await res.text()).trim().split(/\r?\n/);
   if (lines.length < 2) return err('FEMS history empty');
@@ -871,7 +873,7 @@ async function handleFmStations(url) {
   const end   = new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10);
   const apiUrl = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${start}&endDate=${end}&dataFormat=csv&stationIds=${ids.join(',')}&fuelModels=Y`;
 
-  const res = await upstream(apiUrl);
+  const res = await upstream(apiUrl, {}, SLOW_UPSTREAM_MS);
   if (!res.ok) return err('FEMS fetch failed', `HTTP ${res.status}`);
   const lines = (await res.text()).trim().split('\n').filter(l => l.trim());
   if (lines.length < 2) return err('FEMS returned no rows');

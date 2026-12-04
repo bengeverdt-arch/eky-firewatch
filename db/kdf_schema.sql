@@ -75,7 +75,7 @@ CREATE TABLE IF NOT EXISTS kdf_responded (
 CREATE TABLE IF NOT EXISTS kdf_poll_log (
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   ran_at         TEXT NOT NULL,
-  ok             INTEGER NOT NULL,
+  ok             INTEGER NOT NULL,          -- 1 ok, 0 failed, 2 running (slot claimed at poll start)
   duration_ms    INTEGER,
   feed_count     INTEGER,
   valid_count    INTEGER,

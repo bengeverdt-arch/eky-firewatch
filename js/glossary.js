@@ -34,7 +34,7 @@ const TERMS = [
 
   // ── Weather ──
   { key:'RH',     sec:'Weather', term:'RH — Relative Humidity',
-    def:'How saturated the air is with moisture. Fine fuels follow RH within an hour. Below 25–30% is a key fire weather threshold in Kentucky.' },
+    def:'How saturated the air is with moisture. Fine fuels follow RH within an hour. NWS Jackson Red Flag RH criterion: 25% or less.' },
   { key:'DEW',    sec:'Weather', term:'Dewpoint',
     def:'Temperature at which air becomes saturated. Low dewpoints mean dry air and low overnight RH recovery.' },
   { key:'RFW',    sec:'Weather', term:'Red Flag Warning / Fire Weather Watch',

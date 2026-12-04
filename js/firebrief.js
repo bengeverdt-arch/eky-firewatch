@@ -44,21 +44,33 @@ function renderBriefText(text) {
     const l = lines[i].replace(/\s+$/, '');
     let t = tableLike(l);
     // A blank line between two table rows (e.g. header row, blank, data rows) stays in the table
-    if (!l && blocks.at(-1)?.table) {
+    if (!l && blocks[blocks.length - 1]?.table) {
       const next = lines.slice(i + 1).find(x => x.trim());
       if (next && tableLike(next)) t = true;
     }
-    const last = blocks.at(-1);
+    const last = blocks[blocks.length - 1];
     if (last && last.table === t) last.lines.push(l); else blocks.push({ table: t, lines: [l] });
   }
   return blocks.map(b => {
     if (b.table) return `<div class="bt-table">${esc(b.lines.join('\n'))}</div>`;
-    // Prose: join a line onto the previous one when the previous was a full (hard-wrapped) line
+    // Prose: join a hard-wrapped line onto the previous one only when it clearly continues the
+    // sentence. Zone codes, issue times, .HEADERS, $$ and && always stand on their own line.
     const paras = []; let cur = null;
-    for (const l of b.lines) {
-      if (!l.trim()) { cur = null; paras.push(null); continue; }
-      if (cur && cur.prevLen >= 58) { cur.text += (cur.text.endsWith('-') ? '' : ' ') + l.trim(); cur.prevLen = l.length; }
-      else { cur = { text: l.trim(), prevLen: l.length }; paras.push(cur); }
+    const caps = !/[a-z]/.test(b.lines.join(''));                 // old ALL-CAPS products
+    for (const raw of b.lines) {
+      const l = raw.trim();
+      if (!l) { cur = null; paras.push(null); continue; }
+      // starts its own line: zone codes, issue times, .HEADERS, $$, && — and nothing joins onto
+      // the first group, though a .HEADER... line's own sentence may continue on the next line
+      const fresh  = /^(?:[A-Z]{2}Z\d|\d{3,4} (?:AM|PM)\b|\.|\$\$|&&)/.test(l);
+      const locked = fresh && !/^\./.test(l);
+      const join = cur && !cur.locked && !fresh && (caps
+        ? cur.prevLen >= 45 && !/[.!?:]$/.test(cur.text)            // no case to go on → length only
+        : /^[a-z(]/.test(l)                                          // sentence goes on
+          || (cur.prevLen >= 45 && /[,;-]$/.test(cur.text))          // wrapped list ("Corbin," / "Knox-")
+          || (cur.prevLen >= 45 && /[a-z]$/.test(cur.text) && /^\d/.test(l)));
+      if (join) { cur.text += (cur.text.endsWith('-') ? '' : ' ') + l; cur.prevLen = raw.length; }
+      else { cur = { text: l, prevLen: raw.length, locked }; paras.push(cur); }
     }
     return paras.map(p => p ? `<div class="bt-prose">${esc(p.text)}</div>` : '<div class="bt-gap"></div>').join('');
   }).join('');

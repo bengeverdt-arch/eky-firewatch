@@ -82,7 +82,7 @@ async function navigate(e, url) {
     if (hit) {
       if (e.resultingClientId) { fromStore.set(e.resultingClientId, Date.now()); if (fromStore.size > 20) fromStore.delete(fromStore.keys().next().value); }
       // Slow network, not a dead one → when the page does arrive, refresh it + its files for next time
-      e.waitUntil(net.then(r => refreshPage(cache, key, url, r)).catch(() => {}));
+      e.waitUntil(net.then(r => refreshPage(cache, key, url, r, Date.now())).catch(() => {}));
       return hit;
     }
     late = false;                                             // nothing stored → the network answer is the page
@@ -100,8 +100,12 @@ async function file(e, url) {
   // Clone + store inside the same .then that resolves the fetch, before anyone reads the body
   const net = fetch(e.request).then(r => { if (storable(r)) cache.put(key, r.clone()).catch(() => {}); return r; });
   net.catch(() => {});
+  // JS modules: the page came from the network (new version), so a stored module may be the OLD
+  // version → mixed modules fail to link and the page dies. Wait for the network; stored copy
+  // only when the network actually fails (offline).
+  const isModule = /\.m?js$/i.test(url.pathname);
   try {
-    return await Promise.race([net, timeout(FILE_WAIT_MS)]);
+    return await (isModule ? net : Promise.race([net, timeout(FILE_WAIT_MS)]));
   } catch (err) {
     const hit = await cache.match(key);
     if (hit) { e.waitUntil(net.catch(() => {})); return hit; } // weak signal → stored copy; a late answer still refreshes it
@@ -112,7 +116,8 @@ async function file(e, url) {
 // Background refresh after a page was answered from storage on slow signal. Stores the new page
 // and its files only if every one of them arrived (all-or-nothing → stored copies never mix versions).
 const ASSET = /\.(?:js|mjs|css|png|jpe?g|svg|webp|gif|ico|json|woff2?)(?:\?|$)/i;
-async function refreshPage(cache, key, pageUrl, res) {
+const REFRESH_SETTLE_MS = 20000; // page shown from storage is still loading its stored files → don't swap them yet
+async function refreshPage(cache, key, pageUrl, res, shownAt) {
   if (!storable(res)) return;
   const page = res.clone();
   const html = await res.text();
@@ -144,6 +149,8 @@ async function refreshPage(cache, key, pageUrl, res) {
       got.push([fileKey(u), r]);
     }
   }
+  const settle = REFRESH_SETTLE_MS - (Date.now() - shownAt);
+  if (settle > 0) await new Promise(ok => setTimeout(ok, settle));
   for (const [k, r] of got) await cache.put(k, r);
   await cache.put(key, page);
 }

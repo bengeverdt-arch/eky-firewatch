@@ -21,7 +21,7 @@ async function fetchClim(station) {
   const date = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`;
   if (state.clim?.station === station && state.clim?.date === date && !state.clim.failed) return;
   state.clim = { station, date, data: null };
-  const data = await workerFetch(`/fems-clim?station=${station}&date=${date}`, 'FEMS-CLIM');
+  const data = await workerFetch(`/fems-clim?station=${station}&date=${date}`, 'FEMS-CLIM', 30000);
   if (state.clim.station !== station) return; // user switched stations meanwhile
   if (data?.erc?.length) {
     state.clim.data = data;
@@ -89,9 +89,9 @@ export async function fetchFEMS(wxReady) {
     : `<span style="color:var(--green);font-weight:600">✓ LIVE FEMS RAWS DATA</span>`;
   const todayFx = data.forecast?.find(f => f.date === todayLocal);
   const staleNote = isStale
-    ? `<br><span style="color:var(--muted2);font-size:0.85em">FEMS posts a full day's observation after the day ends — showing ${data.obsDate}.` +
+    ? `<br><span style="color:var(--muted2);font-size:0.85em">FEMS posts a full day's observation after the day ends — showing ${esc(data.obsDate)}.` +
       // ERC checked on its own: 0 is a real ERC, and a row can have 1-hr without ERC
-      (todayFx?.fm1 != null ? ` FEMS predicts today's 1-hr at <b style="color:var(--text)">${todayFx.fm1}%</b>${todayFx.erc != null ? `, ERC ${Math.round(todayFx.erc)}` : ''}.` : '') +
+      (todayFx?.fm1 != null ? ` FEMS predicts today's 1-hr at <b style="color:var(--text)">${esc(todayFx.fm1)}%</b>${todayFx.erc != null ? `, ERC ${Math.round(todayFx.erc)}` : ''}.` : '') +
       `</span>`
     : '';
   const hRaws = document.getElementById('hRaws');
@@ -175,7 +175,7 @@ export function updateFMBars() {
   };
   box('fmERC',  fm.erc,  v => idxColor('erc', v));
   box('fmBI',   fm.bi,   v => idxColor('bi', v));
-  box('fmKBDI', fm.kbdi, v => v>400?'var(--red)':v>200?'var(--orange)':'var(--green)');
+  box('fmKBDI', fm.kbdi, () => 'var(--text)'); // no official KBDI cut-offs used here → neutral
 
   // Fuel moisture vs. the official reference (FEMS values only — never the estimate)
   const ctx = getFMContext(state.fm);

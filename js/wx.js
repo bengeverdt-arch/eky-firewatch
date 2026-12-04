@@ -106,7 +106,7 @@ export function updateWxCards() {
   setV('wGust', noGust ? null : wx.gust, () => 'var(--text)');
   sub('wGustSub', 'gust', noGust && obsOk ? 'No gusts reported' : 'Peak gust');
   setV('wDew', wx.dew, ()=>'var(--dewc)');
-  sub('wDewSub', 'dew', wx.dew!=null?(wx.dew>50?'Humid':wx.dew>35?'Moderate':'Dry'):'—');
+  sub('wDewSub', 'dew', wx.dew!=null?`${((wx.dew-32)*5/9).toFixed(1)}°C`:'—'); // no rating — plain °C like temp
   setV('wPrecip', wx.precip!=null?wx.precip.toFixed(2):null, ()=>'var(--precipc)');
   sub('wPrecipSub', 'precip', 'Last hour');
   recalc();

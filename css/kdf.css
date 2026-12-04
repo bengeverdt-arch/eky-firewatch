@@ -253,7 +253,13 @@ html.light .kmaps { color:var(--green); }
 html.light .km-open { background:var(--green); border-color:var(--green); }
 
 /* landscape phone: legend would cover a third of the map */
-@media (max-height:500px) { #kdfLegend { display:none; } }
+@media (max-height:500px) {
+  #kdfLegend { display:none; }
+  /* still reachable through "? KEY" (status definitions live only in the key) */
+  .kkeybtn { display:block; position:absolute; z-index:510; top:8px; left:8px; min-height:40px; min-width:44px; }
+  #kdfLegend.open { display:block; left:8px; top:56px; bottom:auto; z-index:1150; max-height:calc(100% - 72px); overflow-y:auto; }
+  body.kdf-list-open .kkeybtn, body.kdf-route-open .kkeybtn { display:none; }
+}
 
 /* ── phone ── */
 @media (max-width:760px) {

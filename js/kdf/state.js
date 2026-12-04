@@ -10,6 +10,7 @@ function loadFilters() {
 }
 
 export const kstate = {
+  allIncidents: null,     // everything /kdf sent, incl. recently dropped (map cleanup)
   incidents: [],          // normalized incidents from /kdf (see app.js normalize())
   meta: null,             // meta block from the last good /kdf response
   lastLoadOk: null,       // Date of last successful /kdf fetch
