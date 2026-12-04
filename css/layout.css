@@ -83,7 +83,24 @@ html.light .gpsbtn.warn{color:#8a5800;background:rgba(255,171,0,.16)}
 .briefbtn:hover{color:var(--text);border-color:var(--border)}
 .briefbtn.redflag{color:var(--red);background:rgba(255,32,32,.08);
   border-color:rgba(255,32,32,.4);animation:rfpulse 2s ease-in-out infinite}
-/* header "⋯" menu (DAY MODE + DIAGNOSTICS) */
+/* GLOSSARY lives in the header on wide screens, in the ⋯ menu on phones */
+.hm-gloss{display:none}
+/* Weather header on phones: two short rows — name + tabs, then station/time + FIRE BRIEF + ⋯.
+   Icon, subtitle, live tag and clock are hidden (the footer shows the time). */
+@media(max-width:760px){
+  body:not(.kdf) header .hfire, body:not(.kdf) header .hsub,
+  body:not(.kdf) header .livepill, body:not(.kdf) header .hgloss{display:none}
+  body:not(.kdf) header .hm-gloss{display:block}
+  body:not(.kdf) header .hlogo{flex:1;min-width:0}
+  body:not(.kdf) header .hname{font-size:18px;letter-spacing:2.5px}
+  body:not(.kdf) header .hmeta{width:100%;flex-wrap:nowrap;gap:6px}
+  body:not(.kdf) header .hbadge{background:none;border:0;padding:0;gap:4px;white-space:nowrap}
+  body:not(.kdf) header .hbadge + .hbadge{margin-left:4px;margin-right:auto}
+  body:not(.kdf) header .briefbtn{white-space:nowrap}
+  body:not(.kdf) header .hbval{letter-spacing:.3px}
+  body:not(.kdf) header .hbadge + .hbadge .hblbl{display:none} /* "UPDATED" label: the time speaks for itself */
+}
+/* header "⋯" menu (DAY MODE + DIAGNOSTICS) */ — + GLOSSARY on phones
 .hmenu{position:relative}
 .hmenubtn{font-family:var(--mono);font-size:18px;line-height:1;color:var(--muted);background:var(--s2);
   border:1px solid var(--border2);border-radius:3px;min-width:44px;min-height:40px;padding:0 10px;cursor:pointer}
