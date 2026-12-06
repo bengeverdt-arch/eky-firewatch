@@ -4,6 +4,7 @@ import { statusColor, esc, fmtDT, ago, fmtAcres, fmtNum, cardinal, API_V } from 
 import { loadHistory, renderHistory, renderHistoryError } from './history.js';
 import { setResponded, attachHold, HOLD_MS } from '../responded.js';
 import { mapSectionHTML, renderMapSection } from './mapbtn.js';
+import { fireWxHTML, fillFireWx } from './firewx.js';
 
 // "✓ responded" — deliberately faint, press-and-hold only. Hidden if the log can't be reached.
 function renderResp(i) {
@@ -91,6 +92,7 @@ export function openDrawer(i) {
   }
   // Refreshing the fire already shown: keep its timeline in place so the drawer doesn't shrink/jump
   const prevHistory = sameFire ? document.getElementById('kdHistory')?.innerHTML : null;
+  const prevWx = sameFire ? document.getElementById('kdWx')?.innerHTML : null;
   const radiusMi = i.radius ? Math.max(1, Math.round(i.radius / 1609)) : 3;
   const d = document.getElementById('kdfDrawer');
   d.style.setProperty('--c', c);
@@ -122,6 +124,7 @@ export function openDrawer(i) {
       <span>Agency</span><span>${esc((i.unit || '—').replace(/^KYKYS - /, ''))}</span>
     </div></div>
     ${mapSectionHTML()}
+    ${fireWxHTML()}
     <div class="kd-sec" id="kdHistory"><h4><span>HISTORY</span></h4><div class="kd-note">Loading…</div></div>
     <div class="kd-foot">
       <a class="kd-link" href="https://kdf.firesponse.com/public/" target="_blank" rel="noopener">KDF OFFICIAL MAP ↗</a>
@@ -135,11 +138,13 @@ export function openDrawer(i) {
   document.body.classList.add('kdf-drawer-open');
   // Only jump to the top when a different fire is opened — not on the 2-minute refresh
   if (prevHistory) document.getElementById('kdHistory').innerHTML = prevHistory;
+  if (prevWx) document.getElementById('kdWx').innerHTML = prevWx;
   if (d.dataset.num !== i.number) d.scrollTop = 0;
   d.dataset.num = i.number;
   fillHistory(i, sameFire);
   renderResp(i);
   renderMapSection(i);
+  fillFireWx(i);
 }
 
 export function closeDrawerEl() {
