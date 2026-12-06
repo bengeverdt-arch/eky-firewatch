@@ -328,3 +328,15 @@ html.light .km-open { background:var(--green); border-color:var(--green); }
   #kdfDrawer.open { transform:none; }
   body.kdf-list-open .klayers { display:none; }
 }
+
+/* Fire card: WEATHER AT THIS FIRE (js/kdf/firewx.js) */
+.kw-now { display:grid; grid-template-columns:repeat(4, 1fr); gap:6px; }
+.kw-now .k { font-family:var(--mono); font-size:9px; letter-spacing:1.5px; color:var(--muted); }
+.kw-now .v { font-family:var(--cond); font-weight:700; font-size:20px; white-space:nowrap; }
+.kw-now .v small { font-size:11px; color:var(--muted); font-weight:400; margin-left:1px; }
+.kw-alert { font-family:var(--mono); font-size:11px; color:var(--red); border:1px solid var(--red); border-radius:3px;
+  padding:6px 8px; margin-bottom:8px; }
+.kw-fc { width:100%; border-collapse:collapse; margin-top:10px; font-family:var(--mono); font-size:11px; }
+.kw-fc td { padding:4px 4px 0 0; white-space:nowrap; }
+.kw-fc .kw-day { color:var(--muted); width:1%; padding-right:8px; }
+.kw-fc .kw-short td { padding:0 0 6px; white-space:normal; color:var(--muted); font-size:10px; border-bottom:1px solid var(--border); }
