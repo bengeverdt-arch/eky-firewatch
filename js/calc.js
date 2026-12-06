@@ -88,7 +88,9 @@ function renderRedFlag() {
   const rows = [
     { id:'rf10', val: femsOk ? fm.fm10 : null, ok: v => v <= RF_10HR, fmt: v => `${v.toFixed(1)}%`,
       none: 'no FEMS data',
-      lbl: femsOk ? `10-hr ${fm.station || 'RAWS'} FEMS daily min${fm.obsDate ? ` ${fm.obsDate}` : ''} (criterion ≤ ${RF_10HR}%)`
+      lbl: femsOk ? (fm.hourly
+                      ? `10-hr now at ${fm.station || 'RAWS'} (FEMS hourly, ${fm.nowAt.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}) (criterion is afternoon min ≤ ${RF_10HR}%)`
+                      : `10-hr ${fm.station || 'RAWS'} FEMS daily min${fm.obsDate ? ` ${fm.obsDate}` : ''} (criterion ≤ ${RF_10HR}%)`)
                   : `10-hr fuels (criterion ≤ ${RF_10HR}%)` },
     { id:'rfRH', val: wx.rh, ok: v => v <= RF_RH, fmt: v => `${v}%`, none: 'no data',
       lbl: wx.rh != null ? `RH now ${wx.rh}% (criterion is afternoon min ≤ ${RF_RH}%)` : `RH (criterion is afternoon min ≤ ${RF_RH}%)` },

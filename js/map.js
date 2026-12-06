@@ -112,7 +112,7 @@ function haverMi(lat1, lon1, lat2, lon2) {
 let rawsFm = null;
 
 function makeRawsFmIcon(isActive, fm) {
-  const v = fm?.day?.fm10;
+  const v = fm?.now?.fm10 ?? fm?.day?.fm10;   // TODAY: latest hourly reading when fresh
   const bg = v != null ? fm.color(v) : '#555';
   const ring = isActive ? '2.5px solid #fff' : '1.5px solid rgba(0,0,0,.55)';
   const txt = v != null ? Math.round(v) : '—';
@@ -171,9 +171,14 @@ function makeRawsFmBlock(fm) {
   const dayLbl = fm?.iso
     ? 'FEMS forecast ' + new Date(fm.iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
     : 'FEMS forecast';
-  const obsLbl = fm?.obs ? `Last observed (${esc(fm.obs.date)})` : 'Last observed';
+  const obsLbl = fm?.obs ? `Last full day observed (${esc(fm.obs.date)})` : 'Last full day observed';
+  const nowRow = fm?.now
+    ? `<span style="color:#888">Now · FEMS hourly ${fm.now.at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><br>
+       1-hr ${f(fm.now.fm1)} · 10-hr ${f(fm.now.fm10)}<br>
+       100-hr ${f(fm.now.fm100)} · 1000-hr ${f(fm.now.fm1000)}<br>`
+    : '';
   return `<div style="border-top:1px solid #444;margin:4px 0;padding-top:4px">
-    ${row(dayLbl, fm?.day)}${row(obsLbl, fm?.obs)}</div>`;
+    ${nowRow}${row(dayLbl, fm?.day)}${row(obsLbl, fm?.obs)}</div>`;
 }
 
 export function setRawsFm(map) {

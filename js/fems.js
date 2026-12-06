@@ -35,6 +35,10 @@ async function fetchClim(station) {
 
 // wxReady: optional promise for the NWS load running in parallel — the fallback estimate
 // (useFMEstimate) needs current weather, so it waits for it.
+// Hourly fuel moisture older than this → fall back to the daily summary (with its stale note)
+const HOURLY_MAX_AGE_MS = 3 * 3600e3;
+const fmtHour = d => d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+
 export async function fetchFEMS(wxReady) {
   const station = state.FEMS_STATION;
   DIAG.info('FEMS', `Calling Worker /fems endpoint (station ${station})`);
@@ -70,6 +74,16 @@ export async function fetchFEMS(wxReady) {
     station: titleCase(data.stationName),
     obsDate: data.obsDate,
   };
+  // FEMS HOURLY "now" (newer worker): use it for the four fuel moistures when ≤ 3 h old.
+  // ERC / BI / KBDI stay on the daily summary (the 20-yr comparison is daily values).
+  const nowAt = data.now?.time ? new Date(data.now.time) : null;
+  const hourly = nowAt && !isNaN(nowAt) && Date.now() - nowAt < HOURLY_MAX_AGE_MS &&
+                 (data.now.fm1 != null || data.now.fm10 != null);
+  if (hourly) {
+    Object.assign(state.fm, { fm1: data.now.fm1, fm10: data.now.fm10, fm100: data.now.fm100, fm1000: data.now.fm1000,
+                              hourly: true, nowAt });
+    DIAG.ok('FEMS', `hourly ${data.now.time} 1hr=${data.now.fm1} 10hr=${data.now.fm10} 100hr=${data.now.fm100} 1000hr=${data.now.fm1000}`);
+  } else DIAG.info('FEMS', data.now ? `hourly obs too old (${data.now.time}) — daily summary shown` : 'no hourly obs — daily summary shown');
   fetchClim(station); // non-blocking — fills in the ERC/BI comparison
 
   DIAG.ok('FEMS', `station="${data.stationName}" date="${data.obsDate}" 1hr=${state.fm.fm1} 10hr=${state.fm.fm10} 100hr=${state.fm.fm100} ERC=${state.fm.erc} BI=${state.fm.bi} KBDI=${state.fm.kbdi}`);
@@ -83,8 +97,10 @@ export async function fetchFEMS(wxReady) {
 
   // Local calendar date (en-CA formats as YYYY-MM-DD) — UTC flips to tomorrow in the evening
   const todayLocal = new Date().toLocaleDateString('en-CA');
-  const isStale    = data.obsDate && data.obsDate < todayLocal;
-  const srcLabel = isStale
+  const isStale    = !hourly && data.obsDate && data.obsDate < todayLocal;
+  const srcLabel = hourly
+    ? `<span style="color:var(--green);font-weight:600">✓ FEMS RAWS HOURLY — fuel moisture as of ${esc(fmtHour(nowAt))}</span>`
+    : isStale
     ? `<span style="color:var(--amber);font-weight:600">⚠ FEMS RAWS — ${data.obsDate === prevDay(todayLocal) ? "YESTERDAY'S" : 'OLDER'} DATA</span>`
     : `<span style="color:var(--green);font-weight:600">✓ LIVE FEMS RAWS DATA</span>`;
   const todayFx = data.forecast?.find(f => f.date === todayLocal);
@@ -99,7 +115,8 @@ export async function fetchFEMS(wxReady) {
 
   document.getElementById('fmSrc').innerHTML =
     `${srcLabel}<br>` +
-    `<span style="color:var(--amber)">${esc(data.stationName)}</span> · Station ${esc(station)} · ${esc(data.obsDate)}${staleNote}`;
+    `<span style="color:var(--amber)">${esc(data.stationName)}</span> · Station ${esc(station)} · ${esc(data.obsDate)}${staleNote}` +
+    (hourly ? `<br><span style="color:var(--muted2);font-size:0.85em">ERC, BI and KBDI: FEMS daily summary for ${esc(data.obsDate)}.</span>` : '');
 
   updateFMBars();
 }
@@ -157,7 +174,7 @@ export function updateFMBars() {
     const row = bar?.closest('.fmrow');
     if (row) {
       const q = row.querySelector('.fmq');
-      if (q && daily) q.textContent = est ? (b === 'fm1b' ? ' (estimate)' : '') : ' (daily min)';
+      if (q && daily) q.textContent = est ? (b === 'fm1b' ? ' (estimate)' : '') : fm.hourly ? ' (now)' : ' (daily min)';
       // FEMS down → the empty rows say why instead of showing an empty bar
       row.classList.toggle('nofems', est && val == null);
     }
@@ -200,11 +217,12 @@ function getFMContext(fm) {
   const {fm1, fm10} = fm;
   if (fm1 == null && fm10 == null) return null;
   const parts = [];
-  if (fm1 != null) parts.push(`1-hr (daily min) ${fm1.toFixed(1)}%.`);
+  const q = fm.hourly ? `now (${fmtHour(fm.nowAt)})` : '(daily min)';
+  if (fm1 != null) parts.push(`1-hr ${q} ${fm1.toFixed(1)}%.`);
   if (fm10 != null) {
     parts.push(fm10 <= RF_10HR
-      ? `10-hr (daily min) ${fm10.toFixed(1)}% — at or below the NWS Jackson Red Flag fuel criterion (10-hr ≤ ${RF_10HR}%).`
-      : `10-hr (daily min) ${fm10.toFixed(1)}% — above the ${RF_10HR}% NWS Jackson Red Flag fuel criterion.`);
+      ? `10-hr ${q} ${fm10.toFixed(1)}% — at or below the NWS Jackson Red Flag fuel criterion (10-hr ≤ ${RF_10HR}%).`
+      : `10-hr ${q} ${fm10.toFixed(1)}% — above the ${RF_10HR}% NWS Jackson Red Flag fuel criterion.`);
   }
   return { level: fm10 != null && fm10 <= RF_10HR ? 'warn' : '', text: parts.join(' ') };
 }

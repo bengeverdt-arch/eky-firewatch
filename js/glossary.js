@@ -6,7 +6,7 @@
 const TERMS = [
   // ── Fuel moisture ──
   { key:'FM',     sec:'Fuel Moisture', term:'Dead Fuel Moisture (FM)',
-    def:'Water in dead fuels as a percent of dry weight. Lower = drier = easier ignition and faster spread. Single digits in fine fuels is serious. The "hr" in 1-hr, 10-hr, 100-hr and 1000-hr is the timelag: about how long that size of fuel takes to make ~2/3 of its change toward the air’s moisture. The 1-hr and 10-hr values shown are the FEMS daily minimum.' },
+    def:'Water in dead fuels as a percent of dry weight. Lower = drier = easier ignition and faster spread. Single digits in fine fuels is serious. The "hr" in 1-hr, 10-hr, 100-hr and 1000-hr is the timelag: about how long that size of fuel takes to make ~2/3 of its change toward the air’s moisture. The values shown are the latest FEMS hourly reading when one is less than 3 hours old; otherwise the FEMS daily summary (1-hr and 10-hr = that day’s minimum).' },
   { key:'1HR',    sec:'Fuel Moisture', term:'1-hr Fuels',
     def:'Dead fuels under ¼" diameter — grass, leaf litter, needles, twigs. React to RH within about an hour. Drives ignition and how fast a fire takes off. The official Kentucky number is 10-hr fuels at 8% or less — one of the three NWS Jackson Red Flag criteria (with RH ≤ 25% and 20-ft wind ≥ 15 mph).' },
   { key:'10HR',   sec:'Fuel Moisture', term:'10-hr Fuels',
