@@ -47,11 +47,13 @@ function fmtDate(iso) {
 }
 const dayDiff = (a, b) => Math.round((new Date(a + 'T12:00:00') - new Date(b + 'T12:00:00')) / 86400000);
 
+const HOURLY_MAX_AGE_MS = 3 * 3600e3;
+
 // ── Data ──
 async function loadStations() {
   if (stationData && Date.now() - stationAt < STALE_MS) return stationData;
   const ids = RAWS_STATIONS.map(s => s.id).join(',');
-  const d = await workerFetch(`/fm-stations?stations=${ids}&v=3`, 'FM-STATIONS', 30000);
+  const d = await workerFetch(`/fm-stations?stations=${ids}&v=4`, 'FM-STATIONS', 30000);
   if (d?.stations) { stationData = d.stations; stationAt = Date.now(); }
   return stationData;
 }
@@ -80,7 +82,11 @@ function refreshStations() {
   const iso = dateForIdx(dayIdx), out = {};
   for (const s of RAWS_STATIONS) {
     const st = stationData[s.id];
-    out[s.id] = { day: stationRow(s.id, iso), obs: st?.obs || null, iso,
+    // TODAY: the latest FEMS hourly reading (≤ 3 h old) is shown on the dot instead of the forecast minimum
+    const nowAt = st?.now?.time ? new Date(st.now.time) : null;
+    const now = dayIdx === 0 && nowAt && !isNaN(nowAt) && Date.now() - nowAt < HOURLY_MAX_AGE_MS && st.now.fm10 != null
+      ? { ...st.now, at: nowAt } : null;
+    out[s.id] = { day: stationRow(s.id, iso), obs: st?.obs || null, now, iso,
                   color: v => fmCss(v, 'fm10') };
   }
   setRawsFm(out);
@@ -150,6 +156,10 @@ function renderCtrl() {
   document.getElementById('fmNext').disabled = dayIdx === 6;
   document.getElementById('fmLegSt').style.display = stationsOn ? 'block' : 'none';
   document.getElementById('fmLegGrid').style.display = gridOn ? 'block' : 'none';
+  const note = document.getElementById('fmLegStNote');
+  if (note) note.textContent = dayIdx === 0
+    ? "TODAY: number on dot = latest FEMS hourly 10-hr % (if under 3 h old), else today's forecast minimum. 8% = JKL Red Flag 10-hr criterion."
+    : "Number on dot = day's minimum 10-hr % (FEMS forecast). 8% = JKL Red Flag 10-hr criterion.";
 }
 
 function buildCtrl() {
@@ -166,9 +176,9 @@ function buildCtrl() {
       </span>
     </div>
     <div id="fmLegSt" class="fmleg">
-      <div class="fmleg-lbl">STATIONS · MIN 10-hr % · FEMS forecast</div>
+      <div class="fmleg-lbl">STATIONS · 10-hr % · FEMS</div>
       ${legendBar('fm10', [4, 8, 12, 16, 22])}
-      <div class="fmleg-note">Number on dot = day's minimum 10-hr %. 8% = JKL Red Flag 10-hr criterion.</div>
+      <div class="fmleg-note" id="fmLegStNote">—</div>
     </div>
     <div id="fmLegGrid" class="fmleg">
       <div class="fmleg-lbl">GRID · 100-hr % · USFS WFAS forecast</div>

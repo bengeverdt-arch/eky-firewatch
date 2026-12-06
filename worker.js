@@ -5,7 +5,7 @@
  *
  * ENDPOINTS:
  *  GET /nws?lat=&lon=      → Multi-station composite weather (NWS + METAR fallback)
- *  GET /fems?station=      → Dead fuel moisture + NFDRS from RAWS (latest obs + FEMS forecast)
+ *  GET /fems?station=      → Dead fuel moisture + NFDRS from RAWS (latest daily obs + FEMS forecast + latest hourly obs `now`)
  *  GET /forecast?lat=&lon= → NWS 5-day fire weather forecast
  *  GET /alerts?lat=&lon=   → Active NWS fire weather alerts
  *  GET /firms              → NASA FIRMS VIIRS thermal hotspots
@@ -161,13 +161,13 @@ function rhFromTD(t, td) {
 // Cache TTL per endpoint (seconds)
 const CACHE_TTL = {
   '/nws':        480,   // 8 min
-  '/fems':       480,   // 8 min
+  '/fems':       480,   // 8 min (daily summary + latest hourly obs)
   '/forecast':   1800,  // 30 min
   '/alerts':     300,   // 5 min
   '/firms':      600,   // 10 min
   '/fire-brief':  1800,  // 30 min
   '/fems-clim':   86400, // 24 hr - history only changes once a year
-  '/fm-stations': 1800,  // 30 min - FEMS daily obs + forecast
+  '/fm-stations': 900,   // 15 min - FEMS daily obs + forecast + latest hourly obs
   '/fm-grid':     10800, // 3 hr - WFAS grids regenerate once a day
   '/kdf':           60,  // 1 min - poller refreshes D1 every 5 min
   '/kdf/incident':  60,
@@ -450,6 +450,44 @@ async function handleNWS(url) {
 // ─────────────────────────────────────────────
 // FEMS RAWS - DEAD FUEL MOISTURE + NFDRS
 // ─────────────────────────────────────────────
+// FEMS HOURLY NFDRS observations (public for the most recent ~2 weeks, no login) — latest hour
+// with data per station, for "fuel moisture now". Never throws: any failure → {} so callers fall
+// back to the daily summary. Window = last 6 h, full ISO times (date-only returns just 00:00Z).
+// FEMS rounds endDate up to the next hour → an empty row per station; rows without FM are skipped.
+const FEMS_HOURLY_MS = 8000;
+async function femsHourlyNow(ids) {
+  try {
+    const now = new Date();
+    const iso = d => d.toISOString().slice(0, 19) + 'Z';
+    const apiUrl = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr?stationIds=${ids.join(',')}` +
+      `&startDate=${iso(new Date(now.getTime() - 6 * 3600e3))}&endDate=${iso(now)}` +
+      `&dataFormat=csv&dataset=observation&fuelModels=Y&dateTimeFormat=UTC`;
+    const res = await upstream(apiUrl, {}, FEMS_HOURLY_MS);
+    if (!res.ok) return {};
+    const lines = (await res.text()).trim().split('\n').filter(l => l.trim());
+    if (lines.length < 2) return {};
+    const header = lines[0].replace(/"/g, '').split(',').map(h => h.trim());
+    const ci = name => header.indexOf(name);
+    const I = { id: ci('stationId'), t: ci('observationTime'), type: ci('NFDRType'),
+                fm1: ci('oneHR_TL_FuelMoisture'), fm10: ci('tenHR_TL_FuelMoisture'),
+                fm100: ci('hundredHR_TL_FuelMoisture'), fm1000: ci('thousandHR_TL_FuelMoisture') };
+    if (I.id < 0 || I.t < 0 || I.fm10 < 0) return {};
+    const num = (r, i) => { if (i < 0) return null; const n = parseFloat(r[i]); return isNaN(n) ? null : Math.round(n * 10) / 10; };
+    const out = {};
+    for (const l of lines.slice(1)) {
+      const r = l.replace(/"/g, '').split(',').map(v => v.trim());
+      if (I.type >= 0 && r[I.type] !== 'O') continue;
+      const rec = { time: r[I.t], fm1: num(r, I.fm1), fm10: num(r, I.fm10), fm100: num(r, I.fm100), fm1000: num(r, I.fm1000) };
+      if (!r[I.id] || !rec.time || (rec.fm1 == null && rec.fm10 == null)) continue;
+      if (!out[r[I.id]] || rec.time > out[r[I.id]].time) out[r[I.id]] = rec;
+    }
+    return out;
+  } catch (e) {
+    console.error(`[fems-hourly] ${e.name}: ${e.message}`);
+    return {};
+  }
+}
+
 async function handleFEMS(url) {
   const station = getStation(url);
   if (!station) return err('Invalid station', 'one RAWS station id, digits only', 400);
@@ -460,6 +498,8 @@ async function handleFEMS(url) {
   const fEnd    = new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10);
   const apiUrl  = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${start}&endDate=${fEnd}&dataFormat=csv&stationIds=${station}&fuelModels=Y`;
 
+  // Hourly "now" runs alongside the daily summary; it never fails the request
+  const hourlyP = femsHourlyNow([station]);
   const res = await upstream(apiUrl);
   if (!res.ok) return err('FEMS fetch failed', `HTTP ${res.status}`);
 
@@ -533,6 +573,8 @@ async function handleFEMS(url) {
     ic:       getV('IC'),
     sc:       getV('SC'),
     fuelModel: row[ci('FuelModel')]?.trim() || null,
+    // Latest HOURLY observation (FEMS NFDRS hourly): { time (UTC ISO), fm1, fm10, fm100, fm1000 } or null
+    now: (await hourlyP)[station] || null,
   });
 }
 
@@ -896,6 +938,7 @@ async function handleFmStations(url) {
   const end   = new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10);
   const apiUrl = `https://fems.fs2c.usda.gov/api/ext-climatology/download-nfdr-daily-summary/?dataset=all&startDate=${start}&endDate=${end}&dataFormat=csv&stationIds=${ids.join(',')}&fuelModels=Y`;
 
+  const hourlyP = femsHourlyNow(ids);   // never fails the request
   const res = await upstream(apiUrl, {}, SLOW_UPSTREAM_MS);
   if (!res.ok) return err('FEMS fetch failed', `HTTP ${res.status}`);
   const lines = (await res.text()).trim().split('\n').filter(l => l.trim());
@@ -926,8 +969,11 @@ async function handleFmStations(url) {
     else if (!st.obs || rec.date > st.obs.date) st.obs = rec;
   }
   for (const st of Object.values(stations)) st.forecast.sort((a, b) => a.date.localeCompare(b.date));
+  // Latest hourly observation per station ("now"); null when FEMS hourly has nothing recent
+  const hourly = await hourlyP;
+  for (const [id, st] of Object.entries(stations)) st.now = hourly[id] || null;
 
-  return json({ source: 'FEMS NFDRS (observed + FEMS forecast)', stations });
+  return json({ source: 'FEMS NFDRS (observed + FEMS forecast; now = FEMS hourly)', stations });
 }
 
 // WFAS (USFS) 100-hr dead fuel moisture forecast, 2.5 km NDFD grid.
