@@ -1,7 +1,7 @@
 // ── KDF FIRES page: Leaflet map ──
 import { kstate } from './state.js';
 import { BASEMAPS } from '../basemaps.js';
-import { statusColor, esc, fetchJSON } from './util.js';
+import { statusColor, esc, fetchJSON, fmtAcres } from './util.js';
 
 let basemap, incLayer, meMarker, firmsLayer = null, imageryOn = false;
 let onSelect = () => {}, onBackground = () => {};
@@ -76,7 +76,9 @@ export function drawIncidents(list) {
       fillColor: c, fillOpacity: sel ? 0.32 : (!i.inFeed ? 0.03 : i.ongoing ? 0.2 : 0.1),
       dashArray: i.ongoing ? null : (i.inFeed ? '6 5' : '2 5'),
     });
-    circ.bindTooltip(esc(i.name), { permanent: true, direction: 'center',
+    // Name, then KDF's current reported size underneath (left off when KDF gives no size)
+    const acres = i.size != null && !isNaN(i.size) ? `<span class="kl-ac">${fmtAcres(i.size)} ac</span>` : '';
+    circ.bindTooltip(`<span class="kl-nm">${esc(i.name)}</span>${acres}`, { permanent: true, direction: 'center',
       className: 'kdf-lbl' + (sel ? ' sel' : '') + (i.inFeed ? '' : ' gone') });
     // On phones, re-aim so the tapped fire isn't hidden under the drawer
     circ.on('click', e => { L.DomEvent.stopPropagation(e); onSelect(i.number, window.matchMedia('(max-width: 760px)').matches); });
