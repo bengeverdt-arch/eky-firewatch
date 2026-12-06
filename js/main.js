@@ -148,3 +148,39 @@ window.closeBrief     = closeBrief;
 window.toggleTheme    = toggleTheme;
 window.openGlossary   = openGlossary;
 window.closeGlossary  = closeGlossary;
+
+// ── Buttons: data-act="name" (+ optional data-arg) instead of inline onclick= ──
+// The site's security policy (_headers) blocks inline handlers, so every tap goes through here.
+// Capture phase: Leaflet popups/controls stop clicks from bubbling, which would hide them from us.
+const ACTIONS = {
+  closeBrief:    () => closeBrief(),
+  openBrief:     () => openBrief(),
+  openGlossary:  () => openGlossary(),
+  closeGlossary: () => closeGlossary(),
+  glossBackdrop: (el, e) => { if (e.target === el) closeGlossary(); },
+  openDiag:      () => openDiag(),
+  closeDiag:     () => closeDiag(),
+  copyLog:       () => copyLog(),
+  retryAll:      () => { closeDiag(); loadAll(); },
+  loadAll:       () => loadAll(),
+  toggleTheme:   () => toggleTheme(),
+  toggleGPS:     () => window.toggleGPS(),
+  pin:           () => window.enterPinMode(),
+  layer:         el => toggleMapLayer(el.dataset.arg, el),
+  fmLayer:       el => toggleFmLayer(el.dataset.arg, el),
+  fmDay:         el => stepFmDay(Number(el.dataset.arg)),
+  radarPlay:     () => toggleRadarPlay(),
+  radarStep:     el => stepRadar(Number(el.dataset.arg)),
+  imagery:       el => toggleImagery(el),
+  respLog:       () => toggleRespLog(),
+  station:       el => changeStation(el.dataset.arg),
+};
+document.addEventListener('click', e => {
+  const el = e.target.closest?.('[data-act]');
+  const fn = el && ACTIONS[el.dataset.act];
+  if (!fn) return;
+  if (el.tagName === 'A') e.preventDefault();
+  if (el.disabled) return;
+  fn(el, e);
+}, true);
+document.getElementById('rawsSelect')?.addEventListener('change', e => changeStation(e.target.value));

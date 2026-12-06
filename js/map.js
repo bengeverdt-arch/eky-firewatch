@@ -147,7 +147,7 @@ function makeRawsPopup(s) {
     ? `${haverMi(state.LAT, state.LON, s.lat, s.lon).toFixed(1)} mi from you · ` : '';
   const action   = isActive
     ? `<span style="color:#00e5a0">✓ Currently selected</span>`
-    : `<a href="#" onclick="window.changeStation('${s.id}');return false;"
+    : `<a href="#" data-act="station" data-arg="${s.id}"
          style="color:#ff4500;text-decoration:none">▶ Use as fuel moisture source</a>`;
   return `<div style="font-family:monospace;font-size:11px;line-height:1.7">
     <b style="color:#ffab00">${s.name}</b><br>

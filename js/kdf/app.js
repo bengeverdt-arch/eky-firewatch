@@ -9,6 +9,12 @@ import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGps
 import { fetchResponded } from '../responded.js';
 import { savedMaps, syncMaps, buildingNow, autoOn, setAutoOn } from './mapbtn.js';
 
+// Web fonts start as media="print" so they never hold up the first paint (no signal = no wait).
+// Switching media here (after parsing) doesn't block either. Was an inline onload=, which the
+// security policy in _headers now blocks.
+const fontCss = document.getElementById('fontCss');
+if (fontCss) fontCss.media = 'all';
+
 // Crew response log state for the drawer's "✓ responded" control
 async function loadResponded() {
   const started = Date.now();

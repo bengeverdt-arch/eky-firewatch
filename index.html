@@ -26,7 +26,7 @@
         <span class="brieftitle">NWS FIRE WEATHER BRIEF</span>
         <span class="brief-meta-line" id="briefMeta">Loading...</span>
       </div>
-      <button class="diagclose" onclick="closeBrief()">✕ CLOSE</button>
+      <button class="diagclose" data-act="closeBrief">✕ CLOSE</button>
     </div>
     <div class="briefbody">
       <div class="brief-alert-banner" id="briefAlert"></div>
@@ -36,12 +36,12 @@
 </div>
 
 <!-- GLOSSARY PANEL -->
-<div id="glossPanel" class="hidden" onclick="if(event.target===this)closeGlossary()">
+<div id="glossPanel" class="hidden" data-act="glossBackdrop">
   <div class="glossbox">
     <div class="glosshead">
       <span class="glosstitle">GLOSSARY</span>
       <input id="glossSearch" type="search" placeholder="Search terms…" autocomplete="off">
-      <button class="diagclose" onclick="closeGlossary()">✕ CLOSE</button>
+      <button class="diagclose" data-act="closeGlossary">✕ CLOSE</button>
     </div>
     <div class="glossbody" id="glossList"></div>
   </div>
@@ -52,13 +52,13 @@
   <div class="diagbox">
     <div class="diaghead">
       <span class="diagtitle">🔧 Diagnostics Log</span>
-      <button class="diagclose" onclick="closeDiag()">✕ CLOSE</button>
+      <button class="diagclose" data-act="closeDiag">✕ CLOSE</button>
     </div>
     <div class="diagbody">
       <div class="diagsummary" id="diagSummary">Running diagnostics...</div>
       <div class="diagactions">
-        <button class="diagaction da-copy" onclick="copyLog()">📋 COPY LOG TO CLIPBOARD</button>
-        <button class="diagaction da-retry" onclick="closeDiag();loadAll()">↻ RETRY ALL</button>
+        <button class="diagaction da-copy" data-act="copyLog">📋 COPY LOG TO CLIPBOARD</button>
+        <button class="diagaction da-retry" data-act="retryAll">↻ RETRY ALL</button>
       </div>
       <div class="diaglog" id="diagLog">Loading...</div>
     </div>
@@ -81,14 +81,14 @@
     <div class="hbadge"><span class="hblbl" data-term="RAWS">RAWS</span><span class="hbval" id="hRaws">—</span></div>
     <div class="hbadge"><span class="hblbl">UPDATED</span><span class="hbval" id="hUpdated">—</span></div>
     <div class="livepill"><div class="ldot"></div><span>NWS + FEMS</span></div>
-    <button class="briefbtn" id="briefBtn" onclick="openBrief()">📋 FIRE BRIEF</button>
-    <button class="glossbtn hgloss" onclick="openGlossary()">? GLOSSARY</button>
+    <button class="briefbtn" id="briefBtn" data-act="openBrief">📋 FIRE BRIEF</button>
+    <button class="glossbtn hgloss" data-act="openGlossary">? GLOSSARY</button>
     <div class="hmenu" id="hMenu">
       <button class="hmenubtn" id="hMenuBtn" aria-haspopup="true" aria-expanded="false" aria-controls="hMenuList" title="More: glossary (phones), day/night mode, diagnostics">⋯</button>
       <div class="hmenulist" id="hMenuList" role="menu" hidden>
-        <button class="glossbtn hm-gloss" role="menuitem" onclick="openGlossary()">? GLOSSARY</button>
-        <button class="themebtn" id="themeBtn" role="menuitem" onclick="toggleTheme()">☀ DAY MODE</button>
-        <button class="diagbtn" role="menuitem" onclick="openDiag()">🔧 DIAGNOSTICS</button>
+        <button class="glossbtn hm-gloss" role="menuitem" data-act="openGlossary">? GLOSSARY</button>
+        <button class="themebtn" id="themeBtn" role="menuitem" data-act="toggleTheme">☀ DAY MODE</button>
+        <button class="diagbtn" role="menuitem" data-act="openDiag">🔧 DIAGNOSTICS</button>
       </div>
     </div>
     <div class="hclock" id="clk"></div>
@@ -101,7 +101,7 @@
   <div class="panel wxp">
     <div class="ph">
       <span class="ptitle">LIVE CONDITIONS</span>
-      <button class="refbtn" id="refBtn" onclick="loadAll()">↻ REFRESH</button>
+      <button class="refbtn" id="refBtn" data-act="loadAll">↻ REFRESH</button>
     </div>
     <div class="wxloc">
       <div>
@@ -109,7 +109,7 @@
         <div class="wxlocsub" id="wxLocSub">LAUREL CO · 37.129°N 84.083°W · DEFAULT</div>
       </div>
       <div class="wxloc-actions">
-        <button class="gpsbtn wait" id="gpsBtn" onclick="window.toggleGPS()">◎ FINDING GPS…</button>
+        <button class="gpsbtn wait" id="gpsBtn" data-act="toggleGPS">◎ FINDING GPS…</button>
       </div>
     </div>
     <div class="wxgrid">
@@ -155,7 +155,7 @@
     <div class="fmsect">
       <div class="fmtitle"><span data-term="FM">DEAD FUEL MOISTURE</span></div>
       <div style="padding:8px 17px 4px;border-bottom:1px solid var(--border)">
-  <select id="rawsSelect" onchange="changeStation(this.value)"
+  <select id="rawsSelect"
     style="width:100%;background:var(--s2);border:1px solid var(--border2);color:var(--text);
     font-family:var(--mono);padding:5px 8px;border-radius:3px;cursor:pointer">
     <optgroup label="── EASTERN KY ──">
@@ -248,13 +248,13 @@
     <div class="ph">
       <span class="ptitle">FIRE MAP — EAST KENTUCKY</span>
       <div class="map-controls">
-        <button class="mlayer act" id="lyrRaws"  onclick="toggleMapLayer('raws',this)">⬤ RAWS</button>
-        <button class="mlayer" id="lyrFirms" onclick="toggleMapLayer('firms',this)">⬤ FIRMS</button>
-        <button class="mlayer"     id="lyrFuel"  onclick="toggleMapLayer('landfire',this)">⬤ FUEL MODEL</button>
-        <button class="mlayer"     id="lyrRadar" onclick="toggleMapLayer('radar',this)">⬤ RADAR</button>
-        <button class="mlayer"     id="lyrStFm"  onclick="toggleFmLayer('stations',this)" title="Color RAWS dots by daily minimum 10-hr fuel moisture (FEMS)">⬤ STATION FM</button>
-        <button class="mlayer"     id="lyrFmGrid" onclick="toggleFmLayer('grid',this)" title="USFS WFAS 100-hr fuel moisture forecast grid">⬤ 100-HR GRID</button>
-        <button class="mlayer"     id="setPinBtn" onclick="window.enterPinMode()">📍 SET LOC</button>
+        <button class="mlayer act" id="lyrRaws"  data-act="layer" data-arg="raws">⬤ RAWS</button>
+        <button class="mlayer" id="lyrFirms" data-act="layer" data-arg="firms">⬤ FIRMS</button>
+        <button class="mlayer"     id="lyrFuel"  data-act="layer" data-arg="landfire">⬤ FUEL MODEL</button>
+        <button class="mlayer"     id="lyrRadar" data-act="layer" data-arg="radar">⬤ RADAR</button>
+        <button class="mlayer"     id="lyrStFm"  data-act="fmLayer" data-arg="stations" title="Color RAWS dots by daily minimum 10-hr fuel moisture (FEMS)">⬤ STATION FM</button>
+        <button class="mlayer"     id="lyrFmGrid" data-act="fmLayer" data-arg="grid" title="USFS WFAS 100-hr fuel moisture forecast grid">⬤ 100-HR GRID</button>
+        <button class="mlayer"     id="setPinBtn" data-act="pin">📍 SET LOC</button>
       </div>
     </div>
     <div id="mapStatus">Initializing fire map...</div>
@@ -263,14 +263,14 @@
       <div id="radarCtrl" style="display:none">
         <span id="radarKind" class="radar-kind">OBSERVED</span>
         <span id="radarTime" class="radar-time">--:--</span>
-        <button id="radarPlayBtn" class="radar-btn" onclick="window.toggleRadarPlay()">⏸</button>
-        <button class="radar-btn" onclick="window.stepRadar(-1)">◀</button>
-        <button class="radar-btn" onclick="window.stepRadar(1)">▶</button>
+        <button id="radarPlayBtn" class="radar-btn" data-act="radarPlay">⏸</button>
+        <button class="radar-btn" data-act="radarStep" data-arg="-1">◀</button>
+        <button class="radar-btn" data-act="radarStep" data-arg="1">▶</button>
         <div class="radar-prog-track"><div id="radarProg" class="radar-prog-fill"></div></div>
       </div>
       <div id="fmCtrl" style="display:none"></div>
       <div id="imgToggleWrap">
-        <button id="imgToggleBtn" class="img-toggle-btn" onclick="toggleImagery(this)">&#9651; IMAGERY</button>
+        <button id="imgToggleBtn" class="img-toggle-btn" data-act="imagery">&#9651; IMAGERY</button>
       </div>
       <div id="mapLegend">
         <div style="font-family:var(--mono);font-size:9px;letter-spacing:1.5px;color:var(--muted);margin-bottom:6px">LEGEND</div>
@@ -305,7 +305,7 @@
 
   <!-- CREW RESPONSE LOG — fires marked "responded" on the FIRES tab -->
   <div class="resplog">
-    <button class="resplog-bar" id="respLogBtn" aria-expanded="false" onclick="toggleRespLog()">
+    <button class="resplog-bar" id="respLogBtn" aria-expanded="false" data-act="respLog">
       <span>🧾 FIRES WE RESPONDED TO <span id="respLogCount"></span></span><span class="rl-caret">▾</span>
     </button>
     <div id="respLogBody" hidden></div>

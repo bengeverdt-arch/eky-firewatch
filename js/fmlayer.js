@@ -160,9 +160,9 @@ function buildCtrl() {
     <div class="fmc-head">
       <span class="fmc-title">DEAD FUEL MOISTURE</span>
       <span class="fmc-nav">
-        <button id="fmPrev" class="radar-btn" onclick="window.stepFmDay(-1)">◀</button>
+        <button id="fmPrev" class="radar-btn" data-act="fmDay" data-arg="-1">◀</button>
         <span id="fmDay" class="fmc-day">—</span>
-        <button id="fmNext" class="radar-btn" onclick="window.stepFmDay(1)">▶</button>
+        <button id="fmNext" class="radar-btn" data-act="fmDay" data-arg="1">▶</button>
       </span>
     </div>
     <div id="fmLegSt" class="fmleg">
