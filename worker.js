@@ -25,6 +25,7 @@
 
 import { pollKDF, handleKdf, handleKdfIncident, handleKdfHealth, handleKdfResponded } from './kdf-worker.js';
 import { handleMapdata } from './mapdata-worker.js';
+import { saveTrails } from './trails-worker.js';
 
 // Routes that must never be served from / written to the edge cache (they change on user action,
 // or are a live check). Only routes listed in CACHE_TTL are ever cached — unknown paths aren't.
@@ -217,7 +218,7 @@ export default {
         case '/kdf/incident': response = await handleKdfIncident(url, env, json, err); break;
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
         case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
-        case '/mapdata':      response = await handleMapdata(url, CORS, err);           break;
+        case '/mapdata':      response = await handleMapdata(url, CORS, err, env);           break;
         case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.4' }); break;
         default:
           response = json({
@@ -253,7 +254,9 @@ export default {
 
   // Cron Trigger (wrangler.toml [triggers]). Throws on failure so the run shows as failed.
   async scheduled(event, env, ctx) {
-    await pollKDF(env);
+    // Minutes 0,5,10… = fire list; 2,7,12… = saved trails (own run, own CPU limit)
+    if (new Date(event.scheduledTime).getUTCMinutes() % 5 === 2) await saveTrails(env);
+    else await pollKDF(env);
   },
 };
 

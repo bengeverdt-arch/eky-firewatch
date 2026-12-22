@@ -22,6 +22,8 @@
  * D1 binding: env.DB  (schema: db/kdf_schema.sql)
  */
 
+import { trailStatus } from './trails-worker.js';
+
 const KDF_FEED   = 'https://kdf.firesponse.com/public/api/Incident/geojson';
 const KDF_UA     = 'EKY-FireWatch/2.0 (cloudflare-worker)';
 const KY_BBOX    = { s: 36.3, n: 39.4, w: -89.8, e: -81.7 }; // Kentucky + small margin
@@ -551,5 +553,5 @@ export async function handleKdfResponded(request, env, json, err) {
 // GET /kdf/health — poller status for the page's health strip
 export async function handleKdfHealth(url, env, json) {
   if (!env.DB) return json({ configured: false });
-  return json({ configured: true, generated_at: new Date().toISOString(), ...(await pollStatus(env.DB)) });
+  return json({ configured: true, generated_at: new Date().toISOString(), ...(await pollStatus(env.DB)), trails: await trailStatus(env.DB) });
 }
