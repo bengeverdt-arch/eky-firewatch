@@ -1,5 +1,5 @@
 // ── Leaflet map init, fire data, RAWS markers, layer toggles ──
-import { state, RAWS_STATIONS } from './state.js';
+import { state, RAWS_STATIONS, FEMS_HOLD_MSG } from './state.js';
 import { workerFetch } from './api.js';
 import { DIAG, esc } from './diag.js';
 import { BASEMAPS } from './basemaps.js';
@@ -163,10 +163,12 @@ function makeRawsFmBlock(fm) {
   // FEMS forecast rows often carry 0 as a placeholder hour (all zeros on the
   // last days), so 0 is treated as unknown rather than shown as midnight.
   const hr = h => !h ? '' : ` <span style="color:#888">@${h % 12 || 12}${h < 12 ? 'am' : 'pm'}</span>`;
+  const slow = r => r.held ? `<span style="color:#ffab00">100-hr, 1000-hr ${FEMS_HOLD_MSG}</span>`
+    : `100-hr ${f(r.fm100)} · 1000-hr ${f(r.fm1000)}`;
   const row = (lbl, r) => r
     ? `<span style="color:#888">${lbl}</span><br>
        Min 1-hr ${f(r.fm1)}${hr(r.t1)} · Min 10-hr ${f(r.fm10)}${hr(r.t10)}<br>
-       100-hr ${f(r.fm100)} · 1000-hr ${f(r.fm1000)}<br>`
+       ${slow(r)}<br>`
     : `<span style="color:#888">${lbl}: no data</span><br>`;
   const dayLbl = fm?.iso
     ? 'FEMS forecast ' + new Date(fm.iso + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })
@@ -175,7 +177,7 @@ function makeRawsFmBlock(fm) {
   const nowRow = fm?.now
     ? `<span style="color:#888">Now · FEMS hourly ${fm.now.at.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}</span><br>
        1-hr ${f(fm.now.fm1)} · 10-hr ${f(fm.now.fm10)}<br>
-       100-hr ${f(fm.now.fm100)} · 1000-hr ${f(fm.now.fm1000)}<br>`
+       ${slow(fm.now)}<br>`
     : '';
   return `<div style="border-top:1px solid #444;margin:4px 0;padding-top:4px">
     ${nowRow}${row(dayLbl, fm?.day)}${row(obsLbl, fm?.obs)}</div>`;
