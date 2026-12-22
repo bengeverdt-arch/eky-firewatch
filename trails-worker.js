@@ -10,6 +10,7 @@ const KEEP_AFTER_DROP_MS = 48 * 3600e3;   // maps are needed 48 h at most
 const TRIES_PER_RUN  = 2;                 // go easy on the public servers; stop after the first save
 const FAST_TRIES     = 12;                // about an hour of 5-min retries, then hourly
 const SLOW_RETRY_MS  = 55 * 60e3;
+const MIN_RUN_GAP_MS = 3 * 60e3;            // runs are 5 min apart; closer than this = a duplicate start
 const MAX_CHARS      = 1.8e6;             // D1 row limit is 2 MB
 
 // The box the app asks for: whole z16 tiles around a 9 mi square.
@@ -39,6 +40,14 @@ export async function savedTrails(env, bbox) {
 
 export async function saveTrails(env, nowMs = Date.now()) {
   const db = env.DB, iso = ms => new Date(ms).toISOString();
+  // Cloudflare was seen starting this twice per slot, ~2 s apart (2026-12-22). One atomic statement
+  // claims the slot (row '_run'), so the second start stops here instead of asking the servers again.
+  const claim = await db.prepare(
+    `INSERT INTO kdf_trails (number, last_try_at) VALUES ('_run', ?)
+     ON CONFLICT(number) DO UPDATE SET last_try_at = excluded.last_try_at WHERE last_try_at < ?`
+  ).bind(iso(nowMs), iso(nowMs - MIN_RUN_GAP_MS)).run();
+  if (!claim.meta?.changes) { console.log('[TRAILS] skip: duplicate start'); return { asked: 0, saved: 0, skipped: true }; }
+
   await db.prepare(
     `DELETE FROM kdf_trails WHERE number IN
        (SELECT number FROM kdf_incidents WHERE in_feed = 0 AND dropped_at < ?)`
