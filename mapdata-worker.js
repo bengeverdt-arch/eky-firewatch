@@ -4,6 +4,8 @@
 // open proxy. Bodies are passed through unparsed (free-plan CPU limit). Edge-cached by URL for a day:
 // the client rounds the bbox, so every phone building the same fire's map shares one cached copy.
 
+import { savedTrails } from './trails-worker.js';
+
 const ARC = {
   nhd:   ['https://hydro.nationalmap.gov/arcgis/rest/services/nhd/MapServer/6', 'gnis_name'],
   roads: ['https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/Transportation/MapServer/8', 'NAME,MTFCC'],
@@ -40,7 +42,30 @@ function parseBbox(s) {
   return b;
 }
 
-export async function handleMapdata(url, CORS, err) {
+// Tracks/trails/service roads for a box: first good answer from the public mirrors, else null
+export async function fetchOsm(bb) {
+  const [w, s, e, n] = bb;
+  const q = `[out:json][timeout:25];(` +
+    `way["highway"~"^(track|path|bridleway)$"](${s},${w},${n},${e});` +
+    `way["highway"="service"]["service"!~"parking_aisle|driveway|drive-through"](${s},${w},${n},${e});` +
+    `);out geom;`;
+  const until = Date.now() + OSM_BUDGET_MS;
+  for (const u of OVERPASS) {
+    const left = until - Date.now();
+    if (left < 5000) break;
+    try {
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(Math.min(25000, left)),
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA } });
+      if (!r.ok) continue;   // overloaded mirrors answer 429/502/504 fast → next one
+      // Overpass reports timeouts/overload as 200 + "remark" with partial data — don't cache that
+      const buf = await bodyCheck(r, /"remark"\s*:\s*"[^"]*(error|timed out|out of memory)/i);
+      if (buf) return buf;
+    } catch { /* next mirror */ }
+  }
+  return null;
+}
+
+export async function handleMapdata(url, CORS, err, env) {
   const src = url.searchParams.get('src');
   const bb = parseBbox(url.searchParams.get('bbox'));
   const offset = Math.max(0, Math.min(20000, parseInt(url.searchParams.get('offset') || '0', 10) || 0));
@@ -48,24 +73,10 @@ export async function handleMapdata(url, CORS, err) {
   const headers = { ...CORS, 'Content-Type': 'application/json' };
 
   if (src === 'osm') {
-    const [w, s, e, n] = bb;
-    const q = `[out:json][timeout:25];(` +
-      `way["highway"~"^(track|path|bridleway)$"](${s},${w},${n},${e});` +
-      `way["highway"="service"]["service"!~"parking_aisle|driveway|drive-through"](${s},${w},${n},${e});` +
-      `);out geom;`;
-    const until = Date.now() + OSM_BUDGET_MS;
-    for (const u of OVERPASS) {
-      const left = until - Date.now();
-      if (left < 5000) break;
-      try {
-        const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(Math.min(25000, left)),
-          headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA } });
-        if (!r.ok) continue;   // overloaded mirrors answer 429/502/504 fast → next one
-        // Overpass reports timeouts/overload as 200 + "remark" with partial data — don't cache that
-        const buf = await bodyCheck(r, /"remark"\s*:\s*"[^"]*(error|timed out|out of memory)/i);
-        if (buf) return new Response(buf, { headers });
-      } catch { /* next mirror */ }
-    }
+    const own = await savedTrails(env, url.searchParams.get('bbox'));   // saved ahead by the cron
+    if (own) return new Response(own, { headers: { ...headers, 'X-Trails': 'saved' } });
+    const buf = await fetchOsm(bb);
+    if (buf) return new Response(buf, { headers });
     return err('Overpass unavailable', 'all mirrors failed', 502);
   }
 
