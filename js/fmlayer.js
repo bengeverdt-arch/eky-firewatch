@@ -5,7 +5,7 @@
 // 2) 100-HR GRID — USFS WFAS NFDRS 100-hr forecast on the NWS 2.5 km grid.
 //    Click a cell: grid 100-hr there + the nearest station's official values.
 // Colors are a fixed visual scale of the moisture number — not a danger rating.
-import { state, RAWS_STATIONS } from './state.js';
+import { state, RAWS_STATIONS, scrubObs } from './state.js';
 import { workerFetch } from './api.js';
 import { DIAG } from './diag.js';
 import { setRawsFm, ensureRawsVisible } from './map.js';
@@ -85,8 +85,8 @@ function refreshStations() {
     // TODAY: the latest FEMS hourly reading (≤ 3 h old) is shown on the dot instead of the forecast minimum
     const nowAt = st?.now?.time ? new Date(st.now.time) : null;
     const now = dayIdx === 0 && nowAt && !isNaN(nowAt) && Date.now() - nowAt < HOURLY_MAX_AGE_MS && st.now.fm10 != null
-      ? { ...st.now, at: nowAt } : null;
-    out[s.id] = { day: stationRow(s.id, iso), obs: st?.obs || null, now, iso,
+      ? { ...scrubObs(st.now, st.now.time), at: nowAt } : null;
+    out[s.id] = { day: stationRow(s.id, iso), obs: scrubObs(st?.obs, st?.obs?.date) || null, now, iso,
                   color: v => fmCss(v, 'fm10') };
   }
   setRawsFm(out);
