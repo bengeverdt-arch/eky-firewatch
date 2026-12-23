@@ -298,11 +298,27 @@ function makePdf(g, tiles, overlays, fire) {
   const f8 = v => v.toFixed(8);
 
   // Extra layer: KDF's blurred circle + its center
-  const circle = kdfCircle(fire);
-  const layers = [...overlays, { name: 'KDF blurred area (fire is inside)', lines: [circle], style: { rgb: [0.85, 0, 0], w: 5, dash: [18, 10], halo: 9 }, center: true }];
+  // (a dropped pin — fire.pin — has no circle: it is an exact spot, so just the cross)
+  const layers = [...overlays, fire.pin
+    ? { name: 'Your pin', lines: [], style: { rgb: [0.85, 0, 0], w: 5 }, center: true }
+    : { name: 'KDF blurred area (fire is inside)', lines: [kdfCircle(fire)], style: { rgb: [0.85, 0, 0], w: 5, dash: [18, 10], halo: 9 }, center: true }];
+
+  // Title lines (drawn last, but their height is needed for the label keep-out)
+  const built = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
+    .replace(/[\u202f\u00a0]/g, ' ');                              // narrow no-break space before AM/PM → "?" in WinAnsi
+  const head = fire.pin ? [
+    [ascii(fire.name).toUpperCase(), 30, true],
+    [`${fire.lat.toFixed(4)}, ${fire.lon.toFixed(4)}  -  map built ${built}`, 16],
+    ['Red cross = the pin you dropped. Not a fire report.', 16],
+  ] : [
+    [`${ascii(fire.name).toUpperCase()}  #${ascii(fire.number)}`, 30, true],
+    [`${ascii(fire.county || '')} County, KY  -  map built ${built}`, 16],
+    [`Red dashed circle = KDF's blurred area. The fire is somewhere inside it, not at the cross.`, 16],
+  ];
+  if (overlays.failed?.length) head.push([`NOT LOADED: ${overlays.failed.join(', ')}. Missing from this map - rebuild to try again.`, 16, true]);
 
   // Names: keep them off the legend box (top-left) and the page edge
-  const legendH = 24 + 3 * 34 + (layers.length + 4) * 26 + 30;
+  const legendH = 24 + head.length * 34 + (layers.length + 4) * 26 + 30;
   const keepOut = ([x, y], w) => x < 40 + w / 2 || y < 40 || x > PW - 40 - w / 2 || y > PH - 40 ||
     (x - w / 2 < 12 + 900 + 20 && y > PH - 12 - legendH - 30);
   const streamLay = overlays.find(l => l.name.startsWith('Streams'));
@@ -344,8 +360,8 @@ function makePdf(g, tiles, overlays, fire) {
     }).join('');
     const st = l.style;
     c += `/OC /L${oc++} BDC q\n`;
-    if (st.halo) c += `1 1 1 RG ${st.halo} w [] 0 d\n${paths}S\n`;
-    c += `${st.rgb.join(' ')} RG ${st.w} w [${(st.dash || []).join(' ')}] 0 d\n${paths}S\n`;
+    if (paths && st.halo) c += `1 1 1 RG ${st.halo} w [] 0 d\n${paths}S\n`;
+    if (paths) c += `${st.rgb.join(' ')} RG ${st.w} w [${(st.dash || []).join(' ')}] 0 d\n${paths}S\n`;
     if (l.center) {
       const [cx, cy] = toPt([fire.lon, fire.lat]);
       c += `[] 0 d 1 1 1 RG 8 w ${cx - 22} ${cy} m ${cx + 22} ${cy} l ${cx} ${cy - 22} m ${cx} ${cy + 22} l S\n` +
@@ -365,13 +381,6 @@ function makePdf(g, tiles, overlays, fire) {
   });
 
   // Title + legend (top-left), always on
-  const built = new Date().toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
-    .replace(/[  ]/g, ' ');                              // narrow no-break space before AM/PM → "?" in WinAnsi
-  const head = [
-    [`${ascii(fire.name).toUpperCase()}  #${ascii(fire.number)}`, 30, true],
-    [`${ascii(fire.county || '')} County, KY  -  map built ${built}`, 16],
-    [`Red dashed circle = KDF's blurred area. The fire is somewhere inside it, not at the cross.`, 16],
-  ];
   const legend = [...layers,
     ...labelLayers.map(l => ({ name: l.name, sample: l }))];
   const lh = 26, bw = 900, bh = 24 + head.length * 34 + legend.length * lh + 30;
@@ -381,6 +390,8 @@ function makePdf(g, tiles, overlays, fire) {
   legend.forEach(l => {
     if (l.sample) {
       c += `[] 0 d BT /${l.sample.font} 15 Tf 1 Tr 1 1 1 RG 3 w 30 ${y} Td (Name) Tj ET BT /${l.sample.font} 15 Tf 0 Tr ${l.sample.rgb.join(' ')} rg 30 ${y} Td (Name) Tj ET\n`;
+    } else if (l.center && !l.lines.length) {
+      c += `${l.style.rgb.join(' ')} RG 4 w [] 0 d 50 ${y + 6} m 70 ${y + 6} l 60 ${y - 4} m 60 ${y + 16} l S\n`;
     } else {
       const st = l.style;
       if (st.halo) c += `1 1 1 RG ${st.halo} w [] 0 d 30 ${y + 6} m 90 ${y + 6} l S\n`;
@@ -419,7 +430,7 @@ async function writePdf(g, tiles, overlays, fire) {
       `/GCS << /Type /GEOGCS /EPSG 4326 /WKT (${wkt}) >> /PDU [/MI /SQMI /DEG] >>`,
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`,
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`,
-    `<< /Title ${pdfStr(`${fire.name} #${fire.number} - fire map`)} /Creator (EKY Fire Radar) /Producer (EKY Fire Radar mapkit) >>`,
+    `<< /Title ${pdfStr(fire.pin ? `${fire.name} - offline map` : `${fire.name} #${fire.number} - fire map`)} /Creator (EKY Fire Radar) /Producer (EKY Fire Radar mapkit) >>`,
     ...layerNames.map(nm => `<< /Type /OCG /Name ${pdfStr(nm)} >>`),
     ...tiles.filter(t => t.bytes).map(t =>
       ({ dict: `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${t.bytes.length} >>`, data: t.bytes })),
@@ -446,6 +457,7 @@ export const mapFileName = (fire, ext = 'pdf') =>
   `${ascii(fire.name).replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'Fire'}-${ascii(fire.number).replace(/[^A-Za-z0-9]/g, '')}.${ext}`;
 
 // fire: { name, number, county, lat, lon, radius }  (lat/lon = KDF's blurred center)
+//   or a dropped pin: { pin: true, name, number, lat, lon }  (number = id used in the file name only)
 // onProgress({ stage, done, total })  →  { file, sizeMB, missing, failed:[layer labels], secs }
 export async function buildFireMap(fire, { onProgress = () => {}, signal } = {}) {
   const t0 = performance.now();

@@ -5,6 +5,7 @@ import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyT
 import { initList, renderChips, renderList, renderFrom, sortedVisible, setListOpen } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen, updateDrawerDist } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
+import { initPin, dropPin, pinLabel } from './pin.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
 import { savedMaps, syncMaps, buildingNow, autoOn, setAutoOn } from './mapbtn.js';
@@ -73,7 +74,7 @@ async function renderMaps() {
     const i = kstate.incidents.find(x => x.number === m.number);
     if (i) return `<button class="kmap-link" data-n="${esc(i.number)}">${esc(i.name)}</button>`;
     // Fire not in the list on screen (left KDF's list / dropped fires hidden) → open its saved PDF directly
-    return `<a class="kmap-link" href="${esc(m.path)}" target="_blank">${esc(m.name || '#' + m.number)} (map)</a>`;
+    return `<a class="kmap-link" href="${esc(m.path)}" target="_blank">${esc(pinLabel(m.number, m.name) || m.name || '#' + m.number)} (map)</a>`;
   }).join(' · ') : '') +
     (building ? `<span class="kmap-busy">${maps.length ? ' · ' : ''}⟳ building ${esc(building)} map…</span>` : '');
 }
@@ -468,7 +469,11 @@ window.addEventListener('DOMContentLoaded', async () => {
 
   restoreList();                       // last saved fire list first → instant, and works with no signal
   initLocation();
-  initMap({ select, background: closeDrawer });
+  initMap({ select, background: closeDrawer, pin: dropPin });
+  initPin({ start: closeDrawer, opened: () => {
+    if (kstate.selected) { kstate.selected = null; render(); }
+    setHash(null); setListOpen(false); closeKey();
+  } });
   initList({ select, rerender: render });
   initDrawer({ close: closeDrawer });
   initEnroute({ select, relocate, restore: restoreLocation, closeList: () => setListOpen(false) });

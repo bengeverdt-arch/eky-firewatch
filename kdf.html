@@ -73,6 +73,9 @@
       <button class="kbtn" id="bFit">⤢ FIT ALL</button>
     </div>
 
+    <button class="kbtn kpinbtn" id="bPin" aria-pressed="false" title="Drop a pin and build an offline Avenza map of that area">📍 PIN MAP</button>
+    <div class="kpintip" id="pinTip" role="status" hidden></div>
+
     <!-- Phone: the map key is hidden until this button opens it (desktop: always shown, ? adds the definitions) -->
     <button class="kbtn kkeybtn" id="bKey" aria-expanded="false" aria-controls="kdfLegend" title="What the circles and colors mean">? KEY</button>
     <div id="kdfLegend" role="region" aria-label="Map key">
@@ -89,6 +92,8 @@
 
     <div id="route" class="kroute" role="region" aria-label="En route">
       <div class="rt-head"><span>🧭 EN ROUTE · WHICH FIRE AM I HEADED TO?</span><button class="rt-x" data-route-close aria-label="Turn off en route">✕</button></div>
+      <a class="rt-ride" href="https://open.spotify.com/track/0C80GCp0mMuBzLf3EAXqxv" target="_blank" rel="noopener"
+         title="AC/DC – Shoot to Thrill (opens Spotify)">🎸 LET'S RIDE ⚡</a>
       <div id="routeBody"></div>
       <label id="routeSim" class="rt-sim" hidden>TEST MODE · SIMULATED HEADING <input type="range" min="0" max="359" value="45"></label>
       <div class="rt-disc">Best guess from your direction of travel — situational awareness only. Confirm your assignment with dispatch.

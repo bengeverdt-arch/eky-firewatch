@@ -18,6 +18,7 @@ import { esc, store as ls } from './util.js';
 const KEEP = 3;             // in-memory maps kept when phone storage isn't available
 const CAP = 12;             // saved maps max (~15 MB each ≈ 180 MB) — oldest dropped
 const KEEP_AFTER_H = 48;    // saved map deleted this long after its fire leaves KDF's list
+const PIN_KEEP_D = 7;       // 📍 pin maps (pin.js) have no fire to follow → deleted this long after they were built
 export const AUTO_MI = 30;  // ongoing fires this close (air miles) get a map built automatically
 const SEEN = 'fwMapSeen';   // localStorage: fire number → last time it was on KDF's list (ms)
 const MISSING = 'fwMapMissing'; // localStorage: fire number → first time a fresh list on this phone lacked it (ms)
@@ -88,6 +89,7 @@ async function trimSaved(listed = null) {
     const seen = jsonGet(SEEN), missing = jsonGet(MISSING), nextSeen = {}, nextMissing = {};
     const byNum = new Map(listed.map(i => [i.number, i]));
     for (const e of all) {
+      if (e.num?.startsWith('pin')) { if (now - e.built >= PIN_KEEP_D * 864e5) gone.add(e); continue; }
       const i = byNum.get(e.num);
       if (i?.inFeed) { nextSeen[e.num] = now; continue; }          // still on KDF's list → keep, reset the clock
       nextSeen[e.num] = seen[e.num] || +e.built;
@@ -145,11 +147,11 @@ function render(i) {
   } else {
     h += `<button class="km-btn" id="kmBuild">🗺 BUILD MAP FOR AVENZA</button>
           <div class="km-note">9 × 9 mi topo + roads, tracks, trails, streams, holler/creek names
-            and KDF's circle · about 15 MB · takes 15–60 s.
+            and ${i.pin ? 'your pin' : "KDF's circle"} · about 15 MB · takes 15–60 s.
             Needs signal. Keep the screen on while it builds.
-            Saved maps are deleted automatically 48 h after the fire leaves KDF's list.
+            ${i.pin ? `Pin maps are deleted from this page after ${PIN_KEEP_D} days; a copy in Avenza stays.` : `Saved maps are deleted automatically 48 h after the fire leaves KDF's list.
             ${autoOn() ? `Ongoing fires within ${AUTO_MI} mi of you build by themselves while this page is open.`
-                       : `Tip: turn on AUTO-DOWNLOAD MAPS in the ☰ list to get fires within ${AUTO_MI} mi automatically.`}</div>`;
+                       : `Tip: turn on AUTO-DOWNLOAD MAPS in the ☰ list to get fires within ${AUTO_MI} mi automatically.`}`}</div>`;
   }
   el.innerHTML = h;
   el.querySelector('#kmBuild')?.addEventListener('click', () => build(i));
@@ -188,7 +190,7 @@ async function build(i, auto = false) {
   try {
     mapkit ||= await import('../prep/mapkit.js');
     const r = await mapkit.buildFireMap(
-      { name: i.name, number: i.number, county: i.county, lat: i.lat, lon: i.lon, radius: i.radius },
+      { name: i.name, number: i.number, county: i.county, lat: i.lat, lon: i.lon, radius: i.radius, pin: i.pin },
       { onProgress: p => {
           if (p.stage === 'tiles') { b.pct = Math.round(p.done / p.total * 90); b.label = `Topo map pieces ${p.done} / ${p.total}…`; }
           else if (p.stage === 'retry') { b.pct = 90; b.label = `Re-trying missed pieces… ${p.done} / ${p.total}`; }
