@@ -42,8 +42,32 @@ export function setBasemap() {
   if (!basemap) return;
   basemap.clearLayers();
   const key = imageryOn ? 'imagery' : document.documentElement.classList.contains('light') ? 'light' : 'dark';
-  BASEMAPS[key]().forEach(l => basemap.addLayer(l));
+  tiles = { ok: 0, bad: 0 };
+  const mine = tiles; // a late answer from the basemap just replaced must not count
+  BASEMAPS[key]().forEach(l => {
+    l.on('tileload', () => { mine.ok++; if (mine === tiles) mapNote(); });
+    l.on('tileerror', () => { mine.bad++; if (mine === tiles) mapNote(); });
+    basemap.addLayer(l);
+  });
+  mapNote();
 }
+
+// The background map is not stored on the phone (sw.js leaves tiles alone), so with no signal
+// it is just black/blank. Say so, and point to the saved maps, which do open offline (maps/sw.js).
+let tiles = { ok: 0, bad: 0 };
+export function mapNote() {
+  const el = document.getElementById('mapNote'), off = navigator.onLine === false;
+  const show = tiles.bad > 0 && (off || !tiles.ok);
+  el.hidden = !show;
+  if (!show) return;
+  const n = kstate.savedMapCount || 0;
+  const what = tiles.ok ? "some of the background map can't load." : "background map can't load.";
+  el.textContent = (off ? 'No signal: ' + what : what[0].toUpperCase() + what.slice(1)) +
+    (n ? ` Your saved map${n === 1 ? ' still opens' : 's still open'} from the ☰ list.` : '');
+}
+// Signal back → Leaflet doesn't retry failed tiles by itself, so ask for the background again
+addEventListener('online', () => { if (tiles.bad) setBasemap(); });
+addEventListener('offline', () => mapNote());
 
 export function toggleImagery(btn) {
   imageryOn = !imageryOn;
