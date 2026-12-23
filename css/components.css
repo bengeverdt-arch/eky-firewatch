@@ -299,3 +299,14 @@
 
 /* iOS zooms the page into any focused text field / select under 16 px (kept last so it wins) */
 @media(max-width:880px),(pointer:coarse){#rawsSelect,#glossSearch{font-size:16px}}
+
+/* ── QUICK LINKS ── */
+.qlsec{grid-column:1/-1;background:var(--s1);border:1px solid var(--border);border-radius:6px;overflow:hidden}
+.qlbar{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));
+  gap:6px;padding:11px 17px;border-top:1px solid var(--border)}
+.ql{display:flex;align-items:center;gap:8px;background:var(--s2);border:1px solid var(--border);
+  border-radius:4px;padding:8px 10px;text-decoration:none;transition:all .2s}
+.ql:hover{border-color:var(--accent);background:rgba(255,69,0,.04)}
+.qlico{font-size:13px;flex-shrink:0}
+.qln{font-family:var(--mono);font-size:10px;color:var(--text);letter-spacing:.4px;display:block}
+.qld{font-family:var(--mono);font-size:9px;color:var(--muted);display:block;margin-top:1px}

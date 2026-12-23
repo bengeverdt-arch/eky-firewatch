@@ -5,8 +5,8 @@ import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyT
 import { initList, renderChips, renderList, renderFrom, sortedVisible, setListOpen } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen, updateDrawerDist } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
-import { initPin, dropPin, pinLabel } from './pin.js';
-import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
+import { initPin, dropPin, pinLabel, refreshPinWeather } from './pin.js';
+import { savePin, gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
 import { savedMaps, syncMaps, buildingNow, autoOn, setAutoOn } from './mapbtn.js';
 
@@ -308,7 +308,7 @@ let gpsWatch = null, gpsState = 'off', gpsAcc = null;
 let gpsCur = null, gpsGood = null;
 const GOOD_M = 500, GOOD_STALE_MS = 2 * 60000;
 const gpsBtnEl = () => document.getElementById('gpsBtn');
-function setGpsState(s) { gpsState = s; kstate.gpsState = s; renderGpsBtn(gpsBtnEl(), s, gpsAcc); }
+function setGpsState(s) { gpsState = s; kstate.gpsState = s; renderGpsBtn(gpsBtnEl(), s, gpsAcc); refreshPinWeather(); }
 
 function startGps() {
   if (!navigator.geolocation) { setGpsState('nofix'); return; }
@@ -360,6 +360,14 @@ function fallBack() {
   drawMe(); render();
   refreshDrawerDist();
   autoMaps(false);
+}
+
+// Pin card → this spot is "me" on both pages until GPS is turned back on
+function usePinnedSpot(lat, lon) {
+  if (!savePin(lat, lon)) return false;
+  stopGps(); setGpsState('pin');
+  if (!routeActive()) fallBack();   // EN ROUTE needs the live position; it switches to the pin when turned off
+  return true;
 }
 
 async function toggleGps() {
@@ -473,7 +481,7 @@ window.addEventListener('DOMContentLoaded', async () => {
   initPin({ start: closeDrawer, opened: () => {
     if (kstate.selected) { kstate.selected = null; render(); }
     setHash(null); setListOpen(false); closeKey();
-  } });
+  }, useForWeather: usePinnedSpot, isWeatherSpot: (lat, lon) => { const s = savedPin(); return !!s && s.lat === lat && s.lon === lon; } });
   initList({ select, rerender: render });
   initDrawer({ close: closeDrawer });
   initEnroute({ select, relocate, restore: restoreLocation, closeList: () => setListOpen(false) });

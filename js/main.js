@@ -4,12 +4,10 @@ import { DIAG, openDiag, closeDiag, copyLog, setSplash, dismissSplash } from './
 import { fetchNWS, fetchAlerts, showLocation } from './wx.js';
 import { fetchFEMS, changeStation } from './fems.js';
 import { fetchForecast, refreshFrontNote } from './forecast.js';
-import { initLeafletMap, loadFireData, toggleMapLayer, swapBasemap, toggleImagery, enterPinMode, toggleRadarPlay, stepRadar } from './map.js';
-import { resolveLocation, setManualLocation, clearManualLocation, toggleGpsPref, refineGps } from './geo.js';
+import { resolveLocation, clearManualLocation, toggleGpsPref, refineGps } from './geo.js';
 import { recalc } from './calc.js';
 import { fetchFireBrief, openBrief, closeBrief } from './firebrief.js';
 import { openGlossary, closeGlossary, initGlossary } from './glossary.js';
-import { toggleFmLayer, stepFmDay } from './fmlayer.js';
 import { toggleRespLog, loadRespLog } from './responselog.js';
 import { primeGpsPrompt, gpsDenied, showGpsHelp } from './gpsbtn.js';
 
@@ -39,9 +37,6 @@ export async function loadAll() {
   const safe = (label, p) => Promise.resolve(p).catch(e => DIAG.err(label, 'Load failed', e.message));
   let refine = false;
   try {
-    // Fire map layers don't depend on location — start them immediately
-    const mapP = state.kyMap ? safe('MAP', loadFireData()) : Promise.resolve();
-
     // Location next (uses the last GPS fix if recent, so this is usually instant).
     // rawsReady = RAWS auto-select, which waits on the USGS elevation lookup (2–8 s) — only FEMS needs it.
     let rawsReady;
@@ -58,7 +53,7 @@ export async function loadAll() {
 
     await wxP;
     refreshFrontNote(); recalc();
-    await Promise.all([femsP, fcP, alP, mapP]);
+    await Promise.all([femsP, fcP, alP]);
     refreshFrontNote(); recalc();
     DIAG.info('MAIN','Load complete');
   } catch (e) {
@@ -77,7 +72,6 @@ function toggleTheme() {
   const isLight = document.documentElement.classList.toggle('light');
   localStorage.setItem('fwTheme', isLight ? 'light' : 'dark');
   document.getElementById('themeBtn').textContent = isLight ? '🌙 NIGHT MODE' : '☀ DAY MODE';
-  swapBasemap(isLight);
 }
 
 // ── Header "⋯" menu (DAY MODE + DIAGNOSTICS) — closes on outside tap, Esc, or after a choice ──
@@ -100,24 +94,15 @@ function initHeaderMenu() {
 
 // ── Init ──
 window.addEventListener('DOMContentLoaded', () => {
-  // Restore saved theme before map init so basemap starts correct
+  // Restore saved theme
   if (localStorage.getItem('fwTheme') === 'light') {
     document.documentElement.classList.add('light');
     document.getElementById('themeBtn').textContent = '🌙 NIGHT MODE';
   }
 
-  DIAG.info('INIT','Dashboard loaded, initializing Leaflet map');
+  DIAG.info('INIT','Dashboard loaded');
   initGlossary();
   initHeaderMenu();
-  // A map failure (Leaflet didn't load, WebGL/tiles error, …) must not stop the weather data
-  // or the 10-minute refresh below from running.
-  try { initLeafletMap(); }
-  catch (e) {
-    state.kyMap = null;
-    DIAG.err('MAP', 'Map failed to start — weather data still loads', e.message);
-    const st = document.getElementById('mapStatus');
-    if (st) st.textContent = 'Fire map unavailable (failed to load). Weather, fuel moisture and forecast still update.';
-  }
   loadAll();
   setInterval(loadAll, 10*60*1000); // auto-refresh every 10 minutes
 });
@@ -128,9 +113,6 @@ window.openDiag       = openDiag;
 window.closeDiag      = closeDiag;
 window.copyLog        = copyLog;
 window.changeStation  = changeStation;
-window.toggleMapLayer       = toggleMapLayer;
-window.toggleImagery        = toggleImagery;
-window.enterPinMode         = () => enterPinMode((lat, lon) => { setManualLocation(lat, lon); loadAll(); });
 window.useGPS               = () => { clearManualLocation(); loadAll(); };
 window.toggleGPS            = async () => {
   const s = document.getElementById('gpsBtn')?.dataset.state;
@@ -139,10 +121,6 @@ window.toggleGPS            = async () => {
   toggleGpsPref(); loadAll();
 };
 window.toggleRespLog        = toggleRespLog;
-window.toggleRadarPlay      = toggleRadarPlay;
-window.stepRadar            = stepRadar;
-window.toggleFmLayer        = toggleFmLayer;
-window.stepFmDay            = stepFmDay;
 window.openBrief      = openBrief;
 window.closeBrief     = closeBrief;
 window.toggleTheme    = toggleTheme;
@@ -151,7 +129,6 @@ window.closeGlossary  = closeGlossary;
 
 // ── Buttons: data-act="name" (+ optional data-arg) instead of inline onclick= ──
 // The site's security policy (_headers) blocks inline handlers, so every tap goes through here.
-// Capture phase: Leaflet popups/controls stop clicks from bubbling, which would hide them from us.
 const ACTIONS = {
   closeBrief:    () => closeBrief(),
   openBrief:     () => openBrief(),
@@ -165,15 +142,7 @@ const ACTIONS = {
   loadAll:       () => loadAll(),
   toggleTheme:   () => toggleTheme(),
   toggleGPS:     () => window.toggleGPS(),
-  pin:           () => window.enterPinMode(),
-  layer:         el => toggleMapLayer(el.dataset.arg, el),
-  fmLayer:       el => toggleFmLayer(el.dataset.arg, el),
-  fmDay:         el => stepFmDay(Number(el.dataset.arg)),
-  radarPlay:     () => toggleRadarPlay(),
-  radarStep:     el => stepRadar(Number(el.dataset.arg)),
-  imagery:       el => toggleImagery(el),
   respLog:       () => toggleRespLog(),
-  station:       el => changeStation(el.dataset.arg),
 };
 document.addEventListener('click', e => {
   const el = e.target.closest?.('[data-act]');

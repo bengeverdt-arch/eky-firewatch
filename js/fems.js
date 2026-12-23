@@ -4,7 +4,6 @@ import { workerFetch } from './api.js';
 import { DIAG, esc } from './diag.js';
 import { recalc, idxColor, RF_10HR } from './calc.js';
 import { rerenderForecast } from './forecast.js';
-import { updateMapRawsSelection } from './map.js';
 import { setFemsForecast } from './forecast.js';
 
 function prevDay(ymd) {
@@ -44,7 +43,7 @@ export async function fetchFEMS(wxReady) {
   DIAG.info('FEMS', `Calling Worker /fems endpoint (station ${station})`);
 
   const data = await workerFetch(`/fems?station=${station}`, 'FEMS');
-  // The station changed while this request was out (dropdown, map popup, or auto-select) —
+  // The station changed while this request was out (dropdown or auto-select) —
   // this reply is for the old station; the newer request draws instead.
   const switched = () => {
     if (state.FEMS_STATION === station) return false;
@@ -131,8 +130,6 @@ export async function changeStation(id) {
   DIAG.info('RAWS', `Station changed to ${station?.name} (${id})`);
   state.fm = {fm1:null,fm10:null,fm100:null,fm1000:null,erc:null,bi:null,kbdi:null,station:null,obsDate:null};
   updateFMBars();
-  // Sync map markers and dropdown
-  updateMapRawsSelection(id);
   const sel = document.getElementById('rawsSelect');
   if (sel) sel.value = id;
   await fetchFEMS();

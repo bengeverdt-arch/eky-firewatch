@@ -11,6 +11,10 @@ export function gpsPrefOn() {
 export function setGpsPref(on) {
   try { localStorage.setItem(KEY, on ? 'on' : 'off'); } catch { /* ignore */ }
 }
+// Same spot for both pages; stays until GPS is turned on
+export function savePin(lat, lon) {
+  try { localStorage.setItem('fwManualLoc', JSON.stringify({ lat, lon })); return hasSavedPin(); } catch { return false; }
+}
 export function hasSavedPin() {
   try {
     const s = JSON.parse(localStorage.getItem('fwManualLoc') || 'null');
@@ -69,7 +73,7 @@ export function showGpsHelp(onRetry) {
 const LOOK = {
   on:       { cls: 'on',    txt: '◉ GPS ON',                    tip: 'Using your phone\'s GPS. Tap to turn GPS off.' },
   locating: { cls: 'wait',  txt: '◎ FINDING GPS…',              tip: 'Waiting for a GPS fix.' },
-  pin:      { cls: 'warn',  txt: '📍 USING PIN · TAP FOR GPS',  tip: 'Using the location you pinned on the map. Tap to use GPS instead (clears the pin).' },
+  pin:      { cls: 'warn',  txt: '📍 USING PIN · TAP FOR GPS',  tip: 'Using the location you pinned on the Fires page. Tap to use GPS instead (clears the pin).' },
   off:      { cls: 'warn',  txt: '◎ GPS OFF · TAP TO TURN ON',  tip: 'GPS is off — using London, KY. Tap to use your location.' },
   blocked:  { cls: 'bad',   txt: '⚠ GPS BLOCKED · ALLOW LOCATION', tip: 'Location permission is off for this site. Allow it in your browser\'s site settings, then tap to retry.' },
   nofix:    { cls: 'warn',  txt: '◎ NO GPS FIX · TAP TO RETRY', tip: 'Couldn\'t get a GPS fix — using London, KY for now. Tap to try again.' },

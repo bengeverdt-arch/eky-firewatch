@@ -5,15 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>EKY Fire Radar</title>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;600;700;800&family=Barlow:wght@300;400;500&family=Share+Tech+Mono&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="vendor/leaflet-1.9.4/leaflet.css"/>
-<link rel="stylesheet" href="vendor/leaflet.markercluster-1.5.3/MarkerCluster.css"/>
-<link rel="stylesheet" href="vendor/leaflet.markercluster-1.5.3/MarkerCluster.Default.css"/>
 <link rel="stylesheet" href="css/base.css">
 <link rel="stylesheet" href="css/layout.css">
 <link rel="stylesheet" href="css/components.css">
-<link rel="stylesheet" href="css/map.css">
-<script src="vendor/leaflet-1.9.4/leaflet.js"></script>
-<script src="vendor/leaflet.markercluster-1.5.3/leaflet.markercluster.js"></script>
 </head>
 
 <body>
@@ -243,54 +237,9 @@
     </div>
   </div>
 
-  <!-- MAP SECTION -->
-  <div class="kymap-section">
-    <div class="ph">
-      <span class="ptitle">FIRE MAP — EAST KENTUCKY</span>
-      <div class="map-controls">
-        <button class="mlayer act" id="lyrRaws"  data-act="layer" data-arg="raws">⬤ RAWS</button>
-        <button class="mlayer" id="lyrFirms" data-act="layer" data-arg="firms">⬤ FIRMS</button>
-        <button class="mlayer"     id="lyrFuel"  data-act="layer" data-arg="landfire">⬤ FUEL MODEL</button>
-        <button class="mlayer"     id="lyrRadar" data-act="layer" data-arg="radar">⬤ RADAR</button>
-        <button class="mlayer"     id="lyrStFm"  data-act="fmLayer" data-arg="stations" title="Color RAWS dots by 10-hr fuel moisture (FEMS: latest hourly today, forecast minimum other days)">⬤ STATION FM</button>
-        <button class="mlayer"     id="lyrFmGrid" data-act="fmLayer" data-arg="grid" title="USFS WFAS 100-hr fuel moisture forecast grid">⬤ 100-HR GRID</button>
-        <button class="mlayer"     id="setPinBtn" data-act="pin">📍 SET LOC</button>
-      </div>
-    </div>
-    <div id="mapStatus">Initializing fire map...</div>
-    <div style="position:relative">
-      <div id="kyMapDiv"></div>
-      <div id="radarCtrl" style="display:none">
-        <span id="radarKind" class="radar-kind">OBSERVED</span>
-        <span id="radarTime" class="radar-time">--:--</span>
-        <button id="radarPlayBtn" class="radar-btn" data-act="radarPlay">⏸</button>
-        <button class="radar-btn" data-act="radarStep" data-arg="-1">◀</button>
-        <button class="radar-btn" data-act="radarStep" data-arg="1">▶</button>
-        <div class="radar-prog-track"><div id="radarProg" class="radar-prog-fill"></div></div>
-      </div>
-      <div id="fmCtrl" style="display:none"></div>
-      <div id="imgToggleWrap">
-        <button id="imgToggleBtn" class="img-toggle-btn" data-act="imagery">&#9651; IMAGERY</button>
-      </div>
-      <div id="mapLegend">
-        <div style="font-family:var(--mono);font-size:9px;letter-spacing:1.5px;color:var(--muted);margin-bottom:6px">LEGEND</div>
-        <div class="legrow"><div class="legdot" style="background:rgba(255,140,0,.85)"></div><span>FIRMS Hotspot</span></div>
-        <div class="legrow"><div class="legdot" style="background:#ffab00;border:2px solid #ff4500"></div><span>RAWS (selected for fuel moisture)</span></div>
-        <div class="legrow"><div class="legdot" style="background:#3d3000;border:1.5px solid #ffab00"></div><span>RAWS (other stations)</span></div>
-        <div class="legrow"><div class="legdot" style="background:rgba(0,229,160,.4);border:2px solid #00e5a0"></div><span>Your Location</span></div>
-        <div id="fuelLegend" style="display:none;margin-top:6px;border-top:1px solid var(--border);padding-top:6px">
-          <div style="font-family:var(--mono);font-size:8px;letter-spacing:1px;color:var(--muted);margin-bottom:4px"><span data-term="LANDFIRE">FBFM40 FUEL MODELS</span></div>
-          <div class="legrow"><div class="legdot" style="background:#b8b8b8"></div><span>NB — Non-Burnable</span></div>
-          <div class="legrow"><div class="legdot" style="background:#e8e800"></div><span>GR — Grass</span></div>
-          <div class="legrow"><div class="legdot" style="background:#e8c000"></div><span>GS — Grass-Shrub</span></div>
-          <div class="legrow"><div class="legdot" style="background:#e87000"></div><span>SH — Shrub</span></div>
-          <div class="legrow"><div class="legdot" style="background:#c8a060"></div><span>TU — Timber Understory</span></div>
-          <div class="legrow"><div class="legdot" style="background:#785030"></div><span>TL — Timber Litter</span></div>
-          <div class="legrow"><div class="legdot" style="background:#a000a0"></div><span>SB — Slash-Blowdown</span></div>
-          <div class="fuel-leg-note">LANDFIRE often maps EKY hardwood as timber litter (TL1/TL3/TL5/TL8). On the ground it's usually TL2/TL6 (FBFM40) or FM9 (Anderson 13) — verify.</div>
-        </div>
-      </div>
-    </div>
+  <!-- QUICK LINKS -->
+  <div class="qlsec">
+    <div class="ph"><span class="ptitle">QUICK LINKS</span></div>
     <div class="qlbar">
       <a class="ql" href="https://kdf.firesponse.com/public/" target="_blank"><span class="qlico">🏛️</span><span><span class="qln">KDF Fire Response</span><span class="qld">Official KY state fire map</span></span></a>
       <a class="ql" href="https://inciweb.wildfire.gov/" target="_blank"><span class="qlico">🗺️</span><span><span class="qln">InciWeb</span><span class="qld">Active incident reports</span></span></a>

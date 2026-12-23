@@ -1,4 +1,4 @@
-// ── Esri basemaps shared by the weather map and the KDF FIRES map ──
+// ── Esri basemaps for the KDF FIRES map ──
 // CARTO started requiring an API key (tiles render "API KEY REQUIRED"), so all
 // basemaps come from Esri's public tile services. Each basemap is a stack:
 // base tiles + optional roads/labels overlays in 'refPane' (the map must create it).
