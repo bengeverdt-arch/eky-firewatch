@@ -5,7 +5,6 @@ import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyT
 import { initList, renderChips, renderList, renderFrom, sortedVisible, setListOpen } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen, updateDrawerDist } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
-import { initRide } from './ride.js';
 import { initPin, dropPin, pinLabel } from './pin.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn, primeGpsPrompt, gpsDenied, showGpsHelp } from '../gpsbtn.js';
 import { fetchResponded } from '../responded.js';
@@ -478,7 +477,6 @@ window.addEventListener('DOMContentLoaded', async () => {
   initList({ select, rerender: render });
   initDrawer({ close: closeDrawer });
   initEnroute({ select, relocate, restore: restoreLocation, closeList: () => setListOpen(false) });
-  initRide();
   drawMe();
   render();
 
