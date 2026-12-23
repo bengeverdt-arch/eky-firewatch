@@ -4,11 +4,11 @@ import { BASEMAPS } from '../basemaps.js';
 import { statusColor, esc, fetchJSON, fmtAcres } from './util.js';
 
 let basemap, incLayer, meMarker, firmsLayer = null, imageryOn = false;
-let onSelect = () => {}, onBackground = () => {};
+let onSelect = () => {}, onBackground = () => {}, onPin = () => {};
 const LABEL_ZOOM = 10; // at z10 a 5 km circle is ~70 px across — room for a name
 
-export function initMap({ select, background }) {
-  onSelect = select; onBackground = background;
+export function initMap({ select, background, pin }) {
+  onSelect = select; onBackground = background; onPin = pin;
   // No zoom buttons or scale bar — pinch / scroll wheel / double-tap zoom (user's call).
   const map = L.map('kdfMap', { zoomControl: false, attributionControl: false, center: [37.6, -83.8], zoom: 8 });
   kstate.map = map;
@@ -30,7 +30,7 @@ export function initMap({ select, background }) {
   const labelsByZoom = () => map.getContainer().classList.toggle('kdf-hide-labels', map.getZoom() < LABEL_ZOOM);
   map.on('zoomend', labelsByZoom); labelsByZoom();
   incLayer = L.layerGroup().addTo(map);
-  map.on('click', () => onBackground());
+  map.on('click', e => (kstate.pinMode ? onPin(e.latlng) : onBackground()));
   // Map container size changes with the window AND with the health strip wrapping/unwrapping
   if (window.ResizeObserver) new ResizeObserver(() => map.invalidateSize()).observe(document.getElementById('kdfMap'));
   else window.addEventListener('resize', () => map.invalidateSize());
@@ -81,7 +81,7 @@ export function drawIncidents(list) {
     circ.bindTooltip(`<span class="kl-nm">${esc(i.name)}</span>${acres}`, { permanent: true, direction: 'center',
       className: 'kdf-lbl' + (sel ? ' sel' : '') + (i.inFeed ? '' : ' gone') });
     // On phones, re-aim so the tapped fire isn't hidden under the drawer
-    circ.on('click', e => { L.DomEvent.stopPropagation(e); onSelect(i.number, window.matchMedia('(max-width: 760px)').matches); });
+    circ.on('click', e => { L.DomEvent.stopPropagation(e); if (kstate.pinMode) { onPin(e.latlng); return; } onSelect(i.number, window.matchMedia('(max-width: 760px)').matches); });
     circ.addTo(incLayer);
   }
 }
