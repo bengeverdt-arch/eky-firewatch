@@ -347,6 +347,11 @@ html.light .km-open { background:var(--green); border-color:var(--green); }
 .kpintip { position:absolute; z-index:510; left:50%; top:62px; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); text-align:center;
   padding:9px 14px; border-radius:4px; background:var(--accent); color:#fff; font-family:var(--mono); font-size:12px; line-height:1.4; pointer-events:none; }
 .kpintip[hidden] { display:none; }
+/* "No signal: background map can't load" (js/kdf/map.js) */
+.kmapnote { position:absolute; z-index:490; left:50%; top:62px; transform:translateX(-50%); width:max-content; max-width:calc(100% - 24px); box-sizing:border-box;
+  text-align:center; padding:9px 14px; border-radius:4px; background:var(--s1); color:var(--text); border:1px solid var(--amber);
+  font-family:var(--mono); font-size:12px; line-height:1.45; pointer-events:none; }
+.kmapnote[hidden], .kpintip:not([hidden]) ~ .kmapnote { display:none; }
 .kdf-pinning, .kdf-pinning .leaflet-interactive { cursor:crosshair !important; }
 .kdf-pin { font-size:28px; line-height:32px; text-align:center; }
 .kp-lbl { display:block; font-family:var(--mono); font-size:9.5px; letter-spacing:.8px; color:var(--muted); margin-bottom:6px; }

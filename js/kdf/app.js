@@ -1,7 +1,7 @@
 // ── KDF FIRES page: entry point ──
 import { kstate, saveFilters } from './state.js';
 import { ONGOING, DEFAULT_LOC, API_V, fetchJSON, toDate, distMi, bearing, minutesSince, ago, fmtTime, esc, store } from './util.js';
-import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyTo, toggleFirms } from './map.js';
+import { initMap, setBasemap, toggleImagery, drawMe, drawIncidents, fitAll, flyTo, toggleFirms, mapNote } from './map.js';
 import { initList, renderChips, renderList, renderFrom, sortedVisible, setListOpen } from './list.js';
 import { initDrawer, openDrawer, closeDrawerEl, isOpen, updateDrawerDist } from './drawer.js';
 import { initEnroute, update as updateRoute, isActive as routeActive } from './enroute.js';
@@ -67,7 +67,7 @@ function restoreList() {
 async function renderMaps() {
   const el = document.getElementById('kdfMaps');
   const maps = await savedMaps(), building = buildingNow();
-  if (kstate.savedMapCount !== maps.length) { kstate.savedMapCount = maps.length; renderHealth(); }
+  if (kstate.savedMapCount !== maps.length) { kstate.savedMapCount = maps.length; renderHealth(); mapNote(); }
   if (!maps.length && !building) { el.hidden = true; return; }
   el.hidden = false;
   el.innerHTML = (maps.length ? '✓ MAPS ON THIS PHONE: ' + maps.map(m => {
