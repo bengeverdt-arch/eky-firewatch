@@ -29,7 +29,8 @@ let headingSrc = '';          // 'track' | 'long' | 'gps' | 'sim'
 let winding = false, turnedAround = false;
 let lastMove = null;          // { lat, lon, t } last point we moved ≥ STOP_M from
 let gpsError = null, gpsFatal = false;
-let lastHtml = '';
+let lastHtml = '', lastMini = '';
+let mini = false;             // shrunk to the slim bar: panel hidden, everything else keeps running
 let hooks = { select: () => {}, relocate: () => {}, restore: () => {} };
 const simMode = new URLSearchParams(location.search).has('sim');
 
@@ -37,10 +38,12 @@ export const isActive = () => active;
 
 export function initEnroute(h) {
   hooks = { ...hooks, ...h };
-  document.getElementById('routeBtn').addEventListener('click', toggle);
+  document.getElementById('routeBtn').addEventListener('click', toggle); // the only on/off switch
+  document.getElementById('routeMini').addEventListener('click', () => { hooks.closeList?.(); setMini(false); });
   document.getElementById('route').addEventListener('click', e => {
-    const n = e.target.closest('[data-num]'); if (n) hooks.select(n.dataset.num, true);
-    if (e.target.closest('[data-route-close]')) toggle();
+    // Picking a fire shrinks the panel too, or it would cover the fire it just flew to
+    const n = e.target.closest('[data-num]'); if (n) { hooks.select(n.dataset.num, true); setMini(true); }
+    if (e.target.closest('[data-route-shrink]')) setMini(true);
   });
   const sim = document.getElementById('routeSim');
   if (simMode) {
@@ -84,13 +87,21 @@ function toggle() {
   const btn = document.getElementById('routeBtn');
   btn.classList.toggle('act', active); // outlined = on (text stays short for the phone header)
   btn.setAttribute('aria-pressed', String(active));
-  document.getElementById('route').classList.toggle('open', active);
-  document.body.classList.toggle('kdf-route-open', active);
+  setMini(false);
   if (active) start(); else stop();
 }
 
+// Full panel ⇄ slim bar. Display only: GPS, direction, cone and wake lock don't change.
+function setMini(on) {
+  mini = active && on;
+  document.getElementById('route').classList.toggle('open', active && !mini);
+  document.getElementById('routeMini').hidden = !mini;
+  document.body.classList.toggle('kdf-route-open', active && !mini);
+  document.body.classList.toggle('kdf-route-mini', mini);
+}
+
 function start() {
-  track = []; lastMove = null; gpsError = null; gpsFatal = false; winding = false; lastHtml = '';
+  track = []; lastMove = null; gpsError = null; gpsFatal = false; winding = false; lastHtml = lastMini = '';
   if (simMode) { heading = +document.querySelector('#routeSim input').value; headingSrc = 'sim'; update(); return; }
   heading = null;
   if (!navigator.geolocation) { gpsError = 'This device has no GPS / location access.'; gpsFatal = true; update(); return; }
@@ -168,16 +179,28 @@ function blurDeg(c) {
 export function update() {
   if (!active) return;
   drawCone();
-  const html = buildHtml();
+  const { html, bar } = buildHtml();
   if (html !== lastHtml) { document.getElementById('routeBody').innerHTML = html; lastHtml = html; }
+  const m = miniHtml(bar);
+  if (m !== lastMini) { document.getElementById('routeMini').innerHTML = m; lastMini = m; }
 }
 
+// Slim bar: k = small line on top (how sure), t = fire or message, d = distance, warn = amber
+function miniHtml({ k = 'EN ROUTE', t, d = '', warn = false }) {
+  return `<span class="rm-ico">🧭</span><span class="rm-main"><span class="rm-k${warn ? ' warn' : ''}">${k}</span><span class="rm-t">${esc(t)}</span></span>
+    <span class="rm-d">${d}</span><span class="rm-ar">▾</span>`;
+}
+
+// → { html: full panel, bar: slim bar } from the same ranking, so the two can never disagree
 function buildHtml() {
   const { me } = kstate;
-  if (gpsError && (gpsFatal || heading == null)) return `<div class="rt-wait">${esc(gpsError)}${gpsFatal ? '' : '<br><small>Waiting for a fix…</small>'}</div>`;
+  if (gpsError && (gpsFatal || heading == null)) return {
+    html: `<div class="rt-wait">${esc(gpsError)}${gpsFatal ? '' : '<br><small>Waiting for a fix…</small>'}</div>`,
+    bar: { k: 'NOT TRACKING', t: gpsFatal ? 'Location is off: tap for details' : 'GPS signal lost, waiting for a fix', warn: true } };
   if (heading == null) {
-    return `<div class="rt-wait">Waiting for you to start moving…<br>
-      <small>Direction of travel comes from your last ~${BASELINE_MI} mi of driving with a good GPS fix.</small></div>`;
+    return { html: `<div class="rt-wait">Waiting for you to start moving…<br>
+      <small>Direction of travel comes from your last ~${BASELINE_MI} mi of driving with a good GPS fix.</small></div>`,
+      bar: { t: 'Waiting for you to start moving…' } };
   }
 
   const cands = kstate.incidents.filter(i => i.ongoing && i.inFeed)
@@ -200,14 +223,19 @@ function buildHtml() {
   const noteHtml = `${notes.length ? `<div class="rt-warn">⚠ ${notes.join('<br>⚠ ')}</div>` : ''}<div class="rt-hdg">${hdgTxt}</div>`;
   const weakCtx = stopped || winding || turnedAround || !!gpsError || headingSrc === 'gps';
 
+  // Slim bar: say what weakens the answer before naming a fire
+  const barWarn = gpsError ? 'GPS LOST · LAST KNOWN' : stopped ? 'STOPPED · LAST DIRECTION' : turnedAround ? 'DIRECTION CHANGED · RE-CHECKING'
+                : winding || headingSrc === 'gps' ? 'POSSIBLY AHEAD · UNCERTAIN' : '';
+
   if (!cands.length)
-    return `<div class="rt-wait">No ongoing KDF fires right now<br><small>(nothing Reported, Active, or Contained on KDF's list).</small></div>`;
+    return { bar: { t: 'No ongoing KDF fires right now' }, html: `<div class="rt-wait">No ongoing KDF fires right now<br><small>(nothing Reported, Active, or Contained on KDF's list).</small></div>` };
 
   const ahead = cands.filter(c => c.off <= BEHIND_DEG);
   if (!ahead.length) {
-    return `<div class="rt-top"><div class="rt-kicker">NO ONGOING FIRE AHEAD OF YOU</div>
+    return { bar: { k: barWarn || 'EN ROUTE', t: 'No ongoing fire ahead of you', warn: !!barWarn },
+      html: `<div class="rt-top"><div class="rt-kicker">NO ONGOING FIRE AHEAD OF YOU</div>
       <div class="rt-meta">Every ongoing fire is more than ${BEHIND_DEG}° off your direction of travel.</div></div>
-      ${altList(cands.slice(0, 3))}${noteHtml}`;
+      ${altList(cands.slice(0, 3))}${noteHtml}` };
   }
 
   // Fires that line up about as well as the best one, given the blur → can't tell them apart
@@ -216,10 +244,11 @@ function buildHtml() {
   const rest = ahead.filter(c => !group.includes(c)).concat(cands.filter(c => c.off > BEHIND_DEG));
 
   if (group.length > 1) {
-    return `<div class="rt-top rt-multi"><div class="rt-kicker">${weakCtx ? 'POSSIBLY ' : ''}${group.length} FIRES IN THIS DIRECTION — CAN'T TELL WHICH</div>
+    return { bar: { k: barWarn || "CAN'T TELL WHICH", t: `${group.length} fires in this direction`, d: `from ~${Math.round(group[0].d)} mi`, warn: true },
+      html: `<div class="rt-top rt-multi"><div class="rt-kicker">${weakCtx ? 'POSSIBLY ' : ''}${group.length} FIRES IN THIS DIRECTION — CAN'T TELL WHICH</div>
         <div class="rt-meta">KDF blurs locations ~3 mi, so these line up about equally. Nearest first:</div></div>
       <div class="rt-alt rt-group">${group.map(c => candBtn(c, true)).join('')}</div>
-      ${altList(rest.slice(0, 2))}${noteHtml}`;
+      ${altList(rest.slice(0, 2))}${noteHtml}` };
   }
 
   const top = best;
@@ -228,13 +257,14 @@ function buildHtml() {
                : top.off <= OK_DEG   ? 'ROUGHLY AHEAD OF YOU'
                : 'CLOSEST MATCH — NOT A STRONG LINE-UP';
   const weakName = top.off > OK_DEG || weakCtx;
-  return `
+  return { bar: { k: top.off <= OK_DEG ? barWarn || kicker : gpsError ? 'GPS LOST · WEAK MATCH' : stopped ? 'STOPPED · WEAK MATCH' : 'CLOSEST MATCH · NOT STRONG', t: top.i.name, d: `~${Math.round(top.d)} mi ${cardinal(top.b)}`, warn: weakName },
+    html: `
     <button class="rt-top" data-num="${esc(top.i.number)}" style="--c:${statusColor(top.i.status)}">
       <div class="rt-kicker">${kicker}</div>
       <div class="rt-name ${weakName ? 'weak' : ''}">${esc(top.i.name.toUpperCase())}</div>
       <div class="rt-meta">~${Math.round(top.d)} mi ${cardinal(top.b)} · ${Math.round(top.off)}° off heading · ${esc(top.i.county || '—')} Co · ${esc(top.i.status)}</div>
     </button>
-    ${altList(rest.slice(0, 3))}${noteHtml}`;
+    ${altList(rest.slice(0, 3))}${noteHtml}` };
 }
 
 function candBtn(c, strong) {

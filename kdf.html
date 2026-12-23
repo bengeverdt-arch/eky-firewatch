@@ -92,7 +92,7 @@
     </div>
 
     <div id="route" class="kroute" role="region" aria-label="En route">
-      <div class="rt-head"><span>🧭 EN ROUTE · WHICH FIRE AM I HEADED TO?</span><button class="rt-x" data-route-close aria-label="Turn off en route">✕</button></div>
+      <div class="rt-head"><span>🧭 EN ROUTE · WHICH FIRE AM I HEADED TO?</span><button class="rt-x" data-route-shrink title="Shrink to a small bar. EN ROUTE keeps running." aria-label="Shrink en route to a small bar; it keeps running">▴ SHRINK</button></div>
       <a class="rt-ride" href="https://open.spotify.com/track/0C80GCp0mMuBzLf3EAXqxv" target="_blank" rel="noopener"
          title="AC/DC – Shoot to Thrill (opens Spotify)">🎸 LET'S RIDE ⚡</a>
       <div id="routeBody"></div>
@@ -100,6 +100,9 @@
       <div class="rt-disc">Best guess from your direction of travel — situational awareness only. Confirm your assignment with dispatch.
         Ranks only Reported / Active / Contained fires on KDF's list.</div>
     </div>
+
+    <!-- EN ROUTE shrunk: still running, tap to open the full panel (js/kdf/enroute.js) -->
+    <button id="routeMini" class="rt-mini" aria-label="En route is on. Open the full panel." hidden></button>
 
     <div id="kdfDrawer" role="dialog" aria-label="Incident details"></div>
   </section>
