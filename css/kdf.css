@@ -389,3 +389,6 @@ html.light .km-open { background:var(--green); border-color:var(--green); }
   body.kdf-route-mini #kdfLegend.open { top:110px; max-height:calc(100% - 126px); }
   body.kdf-route-mini .kpintip, body.kdf-route-mini .kmapnote { top:114px; }
 }
+.kp-wx { display:block; width:100%; min-height:44px; }
+.kp-wx:disabled { color:#22c55e; border-color:#22c55e; cursor:default; opacity:1; }
+html.light .kp-wx:disabled { color:var(--green); border-color:var(--green); }

@@ -69,8 +69,6 @@ const TERMS = [
     def:'NASA satellite heat detections from three VIIRS satellites, each passing about twice a day — several looks per day, clustered around ~1–3 AM and ~1–3 PM. A hotspot can be a wildfire, prescribed burn, or industrial heat — confirm before acting.' },
   { key:'FRP',    sec:'Data Sources', term:'FRP — Fire Radiative Power',
     def:'Heat output of a satellite detection in megawatts. Bigger = more intense burning in that pixel.' },
-  { key:'LANDFIRE', sec:'Data Sources', term:'LANDFIRE',
-    def:'National vegetation and fuels mapping (USGS/USFS). Updated about annually. Known to misclassify EKY hardwood stands as conifer litter — verify on the ground.' },
 
   // ── Fire behavior ──
   { key:'FBFM40', sec:'Fire Behavior', term:'FBFM40 — Scott & Burgan 40 Fuel Models',

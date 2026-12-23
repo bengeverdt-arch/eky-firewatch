@@ -8,7 +8,7 @@ import { mapSectionHTML, renderMapSection } from './mapbtn.js';
 
 // Where the roads/streams/trails relay answers (mapdata-worker.js parseBbox), less half a map
 const AREA = { s: 35.6, n: 39.9, w: -90.4, e: -80.6 };
-let pin = null, marker = null, hooks = { opened: () => {} };
+let pin = null, marker = null, hooks = { opened: () => {}, useForWeather: () => false, isWeatherSpot: () => false };
 
 const btn = () => document.getElementById('bPin');
 const tip = () => document.getElementById('pinTip');
@@ -66,6 +66,9 @@ function openCard(p) {
       <input class="kp-name" id="kpName" maxlength="40" autocomplete="off" placeholder="e.g. Smith Ridge burn" value="${p.name === auto ? '' : esc(p.name)}">
     </div>
     ${mapSectionHTML()}
+    <div class="kd-sec"><h4>WEATHER</h4>
+      <button class="km-sec kp-wx" id="kpWx">USE THIS SPOT FOR WEATHER</button>
+      <div class="km-note" id="kpWxNote"></div></div>
     <div class="kd-foot"><a class="kd-link" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}"
       target="_blank" rel="noopener">DIRECTIONS TO PIN ↗</a></div>
     <div class="kd-disc">This is a spot you picked, not a fire report.</div>`;
@@ -74,7 +77,24 @@ function openCard(p) {
   d.classList.add('open');
   document.body.classList.add('kdf-drawer-open');
   document.getElementById('kpName').addEventListener('input', e => { p.name = e.target.value.trim() || auto; });
+  document.getElementById('kpWx').addEventListener('click', () => {
+    const ok = hooks.useForWeather(p.lat, p.lon);
+    renderWx(p, ok ? '' : "Couldn't save on this phone.");
+  });
+  renderWx(p);
   renderMapSection(p);
+}
+
+// Pin as "my location" for both pages (was SET LOC on the old Weather page map)
+// GPS turned on/off while the card is open → keep its button honest
+export function refreshPinWeather() { if (pin && document.getElementById('kpWx')) renderWx(pin); }
+function renderWx(p, err) {
+  const on = hooks.isWeatherSpot(p.lat, p.lon), b = document.getElementById('kpWx'), n = document.getElementById('kpWxNote');
+  b.textContent = on ? '✓ WEATHER USES THIS SPOT' : 'USE THIS SPOT FOR WEATHER';
+  b.disabled = on;
+  if (err) n.textContent = err;
+  else if (on) n.innerHTML = 'Fire distances use it too. Tap GPS at the top to go back to your own location. <a class="km-alt" href="./">See the weather →</a>';
+  else n.textContent = 'Sets the Weather page and fire distances to this spot instead of your GPS.';
 }
 
 // "MAPS ON THIS PHONE" line: a pin's display name from its saved file, or null for a fire

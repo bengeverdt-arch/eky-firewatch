@@ -3,7 +3,6 @@
 // loadAll() in main.js does all data fetching afterward, once, in order.
 import { state, RAWS_STATIONS } from './state.js';
 import { DIAG } from './diag.js';
-import { updateUserMarker, updateMapRawsSelection } from './map.js';
 import { gpsPrefOn, setGpsPref, renderGpsBtn } from './gpsbtn.js';
 
 let gpsFail = null;   // 'blocked' | 'nofix' | null — why the last GPS attempt failed
@@ -101,7 +100,6 @@ async function selectRaws() {
     const elevStr = userElev != null ? `, your elev ~${Math.round(userElev)} ft` : '';
     DIAG.ok('GEO', `Auto-selected RAWS: ${best.name} — ${distMi} mi, ${best.elev} ft${elevStr}`);
     state.FEMS_STATION = best.id;
-    updateMapRawsSelection(best.id);
     const sel = document.getElementById('rawsSelect');
     if (sel) sel.value = best.id;
   }
@@ -144,8 +142,6 @@ export async function resolveLocation() {
   state.locationSource = src;
   if (src !== 'default') DIAG.ok('GEO', `${src === 'gps' ? 'GPS' : 'Manual pin'}: ${loc.lat.toFixed(4)}, ${loc.lon.toFixed(4)}`);
 
-  updateUserMarker(state.LAT, state.LON);
-
   const moved = !state.located || src !== prev.src ||
     haverMi(prev.lat, prev.lon, state.LAT, state.LON) > 0.5;
   state.located = true;
@@ -176,12 +172,7 @@ export async function refineGps() {
   return false;
 }
 
-// ── Manual location (pin-drop) ──
-export function setManualLocation(lat, lon) {
-  localStorage.setItem('fwManualLoc', JSON.stringify({ lat, lon }));
-  DIAG.ok('GEO', `Manual pin saved: ${lat.toFixed(4)}, ${lon.toFixed(4)}`);
-}
-
+// ── Manual location (dropped on the Fires page: 📍 PIN MAP → USE THIS SPOT FOR WEATHER) ──
 export function clearManualLocation() {
   localStorage.removeItem('fwManualLoc');
   DIAG.info('GEO', 'Manual location cleared — requesting GPS');

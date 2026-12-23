@@ -135,21 +135,17 @@ footer{position:relative;z-index:1;margin:0 24px 20px;display:flex;flex-directio
 
 /* ── RESPONSIVE ── */
 @media(max-width:880px){
-  /* minmax(0,1fr) + min-width:0: grid items otherwise grow to their widest child (map, tables)
+  /* minmax(0,1fr) + min-width:0: grid items otherwise grow to their widest child (tables)
      and the whole page scrolls sideways on phones */
   main{grid-template-columns:minmax(0,1fr);padding:12px}
   main > *{min-width:0}
-  .kymap-section .ph{flex-wrap:wrap;gap:8px}
-  .map-controls{flex-wrap:wrap}
-  .mlayer{padding:7px 10px} /* bigger tap targets */
   .wxp,.dangp,.fcastp{grid-column:1;grid-row:auto}
-  .kymap-section{grid-column:1}
   /* not sticky on phones; relative + z-index so the ⋯ menu drops OVER the panels (backdrop-filter makes a stacking context) */
   header{padding:8px 14px;flex-wrap:wrap;gap:6px;position:relative}
   .ph{flex-wrap:wrap;gap:6px 10px} /* long badges drop under the title instead of squeezing it */
   .pbadge{white-space:nowrap}
   /* ≥ 40 px tap targets (gloves, sun, moving truck) — same buttons, same places, just taller */
-  .briefbtn,.themebtn,.glossbtn,.diagbtn,.refbtn,.mlayer{min-height:40px}
+  .briefbtn,.themebtn,.glossbtn,.diagbtn,.refbtn{min-height:40px}
   .tab{display:flex;align-items:center;min-height:40px}
   footer{margin:0 12px 18px}
 
