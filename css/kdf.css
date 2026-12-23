@@ -367,3 +367,25 @@ html.light .km-open { background:var(--green); border-color:var(--green); }
   font-family:var(--cond); font-weight:800; font-style:italic; font-size:22px; letter-spacing:3px; line-height:1.15; color:#fff;
   background:linear-gradient(100deg, #7f1200, #ff4500 55%, #ffab00); text-shadow:0 2px 0 rgba(0,0,0,.45); }
 .rt-ride:active { filter:brightness(1.2); }
+
+/* EN ROUTE shrunk to a slim bar (js/kdf/enroute.js setMini) */
+.rt-x { white-space:nowrap; }
+.rt-mini { position:absolute; z-index:520; left:50%; bottom:24px; transform:translateX(-50%); width:min(420px, calc(100% - 220px)); height:48px; box-sizing:border-box;
+  display:flex; align-items:center; gap:10px; padding:0 12px; text-align:left; cursor:pointer; color:var(--text);
+  background:var(--s1); border:2px solid var(--accent); border-radius:8px; box-shadow:0 4px 18px rgba(0,0,0,.5); }
+.rt-mini[hidden] { display:none; }
+.rm-ico { font-size:18px; }
+.rm-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:2px; }
+.rm-k { font-family:var(--mono); font-size:9px; letter-spacing:1px; color:var(--accent); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rm-k.warn { color:var(--amber); }
+.rm-t { font-family:var(--cond); font-weight:800; font-size:18px; line-height:1.1; letter-spacing:.5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.rm-d { font-family:var(--mono); font-size:12px; white-space:nowrap; }
+.rm-ar { color:var(--muted); font-size:12px; }
+@media (max-width:760px) {
+  /* bar across the top of the map; the buttons and notices there move down under it */
+  .rt-mini { left:8px; right:8px; top:8px; bottom:auto; transform:none; width:auto; }
+  body.kdf-route-mini .klayers, body.kdf-route-mini .kkeybtn { top:62px; }
+  body.kdf-route-mini .kctl { top:106px; }
+  body.kdf-route-mini #kdfLegend.open { top:110px; max-height:calc(100% - 126px); }
+  body.kdf-route-mini .kpintip, body.kdf-route-mini .kmapnote { top:114px; }
+}
