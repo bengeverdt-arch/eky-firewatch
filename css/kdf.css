@@ -362,3 +362,8 @@ html.light .km-open { background:var(--green); border-color:var(--green); }
   font-family:var(--cond); font-weight:800; font-style:italic; font-size:22px; letter-spacing:3px; line-height:1.15; color:#fff;
   background:linear-gradient(100deg, #7f1200, #ff4500 55%, #ffab00); text-shadow:0 2px 0 rgba(0,0,0,.45); }
 .rt-ride:active { filter:brightness(1.2); }
+.rt-player { margin:8px 10px 2px; }
+.rt-player[hidden] { display:none; }
+.rt-player iframe { display:block; width:100%; height:80px; border:0; border-radius:12px; color-scheme:normal; }
+.rt-ride-note { font-family:var(--mono); font-size:10px; line-height:1.5; color:var(--muted); margin-top:5px; }
+.rt-ride-note a { color:var(--amber); display:inline-block; padding:4px 0; }
