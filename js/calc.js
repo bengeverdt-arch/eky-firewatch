@@ -81,7 +81,7 @@ function renderIndex(kind, v) {
 
 // ── NWS Jackson (JKL) Red Flag criteria — check against current readings ──
 // Each row says what it actually compares: the criteria are afternoon-min RH and 20-ft wind,
-// while the readings are the latest airport obs (10 m wind) and the FEMS daily-min 10-hr.
+// while the readings are the latest airport obs (10 m wind) or, where no airport has them, RAWS (20-ft wind), and the FEMS daily-min 10-hr.
 function renderRedFlag() {
   const {wx, fm} = state;
   const wsrc = state.wxSources?.wind;
@@ -96,7 +96,7 @@ function renderRedFlag() {
     { id:'rfRH', val: wx.rh, ok: v => v <= RF_RH, fmt: v => `${v}%`, none: 'no data',
       lbl: wx.rh != null ? `RH now ${wx.rh}% (criterion is afternoon min ≤ ${RF_RH}%)` : `RH (criterion is afternoon min ≤ ${RF_RH}%)` },
     { id:'rfWind', val: wx.wind, ok: v => v >= RF_WIND, fmt: v => `${v} mph`, none: 'no data',
-      lbl: wx.wind != null ? `Wind now ${wx.wind} mph at ${wsrc?.id || 'airport'} 10 m (criterion 20-ft ≥ ${RF_WIND} mph)`
+      lbl: wx.wind != null ? `Wind now ${wx.wind} mph at ${wsrc?.source === 'RAWS' ? `${wsrc.name} 20 ft` : `${wsrc?.id || 'airport'} 10 m`} (criterion 20-ft ≥ ${RF_WIND} mph)`
                            : `Wind (criterion 20-ft ≥ ${RF_WIND} mph)` },
   ];
   let met = 0, known = 0;
@@ -121,7 +121,7 @@ function renderRedFlag() {
 export function recalc() {
   const intro = document.getElementById('dIntro');
   if (intro) intro.textContent = state.fm.station
-    ? `Official NFDRS values from ${state.fm.station} RAWS${state.fm.obsDate ? ` (${state.fm.obsDate})` : ''}, compared with the same time of year in past seasons.`
+    ? `Official NFDRS values from ${state.fm.station} RAWS${state.fm.obsDate ? ` (${state.fm.obsDate}${state.fm.saved ? ', saved, not current' : ''})` : ''}, compared with the same time of year in past seasons.`
     : 'Official NFDRS values from the selected RAWS, compared with the same time of year in past seasons.';
   renderIndex('erc', state.fm.erc);
   renderIndex('bi',  state.fm.bi);

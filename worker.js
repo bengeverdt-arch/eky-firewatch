@@ -1,10 +1,10 @@
 /**
- * EKY Fire Watch - Cloudflare Worker Backend  v2.3
+ * EKY Fire Watch - Cloudflare Worker Backend  v2.7
  * =================================================
  * DEPLOY: Paste into Cloudflare Workers dashboard and Save & Deploy.
  *
  * ENDPOINTS:
- *  GET /nws?lat=&lon=      → Multi-station composite weather (NWS + METAR fallback)
+ *  GET /nws?lat=&lon=      → Nearest current weather per value (NWS stations, airports by area, RAWS)
  *  GET /fems?station=      → Dead fuel moisture + NFDRS from RAWS (latest daily obs + FEMS forecast + latest hourly obs `now`)
  *  GET /forecast?lat=&lon= → NWS 5-day fire weather forecast
  *  GET /alerts?lat=&lon=   → Active NWS fire weather alerts
@@ -219,10 +219,10 @@ export default {
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
         case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
         case '/mapdata':      response = await handleMapdata(url, CORS, err, env);           break;
-        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.6' }); break;
+        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.7' }); break;
         default:
           response = json({
-            name: 'EKY Fire Watch API', version: '2.6',
+            name: 'EKY Fire Watch API', version: '2.7',
             endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/firms', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
           });
       }
@@ -261,192 +261,190 @@ export default {
 };
 
 // ─────────────────────────────────────────────
-// NWS MULTI-STATION COMPOSITE WEATHER
+// CURRENT WEATHER: three independent sources, nearest usable reading per value
+//   1. NWS stations near the point (api.weather.gov)
+//   2. Airports by area (aviationweather.gov) — not limited to NWS's station list, and asked even when
+//      api.weather.gov is down. NWS's list for Jackson KY leaves out Hazard airport, 13 mi away.
+//   3. RAWS weather (FEMS), only for values the airports within the cap did not have
+// Every source function returns reports of one shape and never throws; null = the source did not answer.
 // ─────────────────────────────────────────────
+const NWS_BUDGET_MS = 7000;  // all NWS calls together; stations that answered by then are used
+const METAR_MS      = 7000;
+const GRACE_MS      = 1500;
+const RAWS_AFTER_MS = 2500;  // both airport sources slow: ask the RAWS without waiting for them
+const RAWS_WX_MS    = 5000;
+const RAWS_WX_STATIONS = [
+  { id: '157201', name: 'Peabody', lat: 37.13769, lon: -83.57789 },
+  { id: '152001', name: 'Triangle Mtn', lat: 38.177, lon: -83.40681 },
+  { id: '154801', name: 'Big Sandy', lat: 37.74883, lon: -82.64122 },
+  { id: '156001', name: 'Jackson Co AP', lat: 37.59194, lon: -83.31475 },
+  { id: '154401', name: 'Pilgrim', lat: 37.43614, lon: -83.96033 },
+  { id: '157002', name: 'Big Swag', lat: 36.87267, lon: -84.42325 },
+  { id: '159801', name: 'Yellow Creek', lat: 36.60361, lon: -83.69611 },
+  { id: '159501', name: 'Alpine', lat: 36.79556, lon: -85.38028 },
+  { id: '156502', name: 'Houchin Meadow', lat: 37.13167, lon: -86.14806 },
+  { id: '150703', name: 'Crittenden', lat: 38.76917, lon: -84.60194 },
+  { id: '151191', name: 'Greenville', lat: 37.2734, lon: -87.20219 },
+  { id: '55522265', name: 'Ft Campbell', lat: 36.71557, lon: -87.73376 },
+  { id: '159901', name: 'KYLBL', lat: 36.77805, lon: -88.05713 },
+];
+const freshObs = t => { const age = Date.now() - Date.parse(t); return age <= OBS_MAX_AGE_MS && age > -15 * 60000; };
+
+async function nwsReports(lat, lon) {
+  const end = Date.now() + NWS_BUDGET_MS;
+  const get = u => upstream(u, { headers: { 'User-Agent': NWS_UA } }, Math.max(1, end - Date.now())).then(r => r.ok ? r.json() : null);
+  try {
+    const stationsUrl = (await get(`https://api.weather.gov/points/${lat},${lon}`))?.properties?.observationStations;
+    const list = stationsUrl && await get(stationsUrl);
+    if (!list) return null;
+    const near = (list.features || []).slice(0, 8);
+    const got = await Promise.all(near.map(f => get(`https://api.weather.gov/stations/${f.properties.stationIdentifier}/observations/latest`)
+      .then(d => ({ f, o: d?.properties })).catch(() => ({ f }))));
+    if (near.length && got.every(g => !g.o)) return null;
+    return got.filter(g => g.o && g.f.geometry?.coordinates).map(({ f, o }) => ({
+      id: f.properties.stationIdentifier, name: f.properties.name, source: 'NWS', time: o.timestamp,
+      lat: f.geometry.coordinates[1], lon: f.geometry.coordinates[0],
+      temp: C2F(o.temperature?.value), dew: C2F(o.dewpoint?.value),
+      rh: o.relativeHumidity?.value != null ? Math.round(o.relativeHumidity.value) : null,
+      wind: nwsSpeed2mph(o.windSpeed), gust: nwsSpeed2mph(o.windGust), windDir: o.windDirection?.value ?? null,
+      precip: nwsPrecip2in(o.precipitationLastHour),
+      pressure: o.barometricPressure?.value, visibility: o.visibility?.value, rawText: o.rawMessage,
+    }));
+  } catch (e) { console.error(`[nws] ${e.name}: ${e.message}`); return null; }
+}
+
+// One request per 2-degree tile (plus the distance cap), so everyone in an area shares it. The last good
+// tile is kept: used as is for 4 min, and up to 90 min when the feed fails or is slow. Every reading still
+// has to pass the 2 h age limit, by the time the airport took it.
+const TILE = 2, TILE_FRESH_MS = 4 * 60000, TILE_KEEP_S = 90 * 60;
+async function metarReports(lat, lon) {
+  const la = Math.floor(lat / TILE) * TILE, lo = Math.floor(lon / TILE) * TILE;
+  const dLat = MAX_STATION_MI * 1.1 / 69;
+  const dLon = dLat / Math.max(0.1, Math.cos(Math.min(89, Math.max(Math.abs(la), Math.abs(la + TILE))) * Math.PI / 180));
+  const box = [la - dLat, lo - dLon, la + TILE + dLat, lo + TILE + dLon].map(v => v.toFixed(2)).join(',');
+  const key = new Request(`https://metar-tile.internal/${la},${lo}`);
+  const kept = await caches.default.match(key).then(r => r?.json()).catch(() => null);
+  if (kept && Date.now() - kept.at < TILE_FRESH_MS) return kept.reports;
+  try {
+    const res = await upstream(`https://aviationweather.gov/api/data/metar?bbox=${box}&format=json&hours=2`, {}, METAR_MS);
+    if (!res.ok) return kept?.reports ?? null;
+    const body = await res.text();             // an empty body = no airports in the box
+    const rows = body.trim() ? JSON.parse(body) : [];
+    if (!Array.isArray(rows)) return kept?.reports ?? null;
+    // temp/dewp °C, wspd/wgst kt (wgst absent when no gust), wdir number or "VRB", obsTime epoch s,
+    // precip inches in the last hour (absent when none reported; 0.005 = trace)
+    const reports = rows.filter(m => m.lat != null && m.lon != null && m.obsTime).map(m => ({
+      id: m.icaoId, name: m.name || m.icaoId, source: 'METAR', time: new Date(m.obsTime * 1000).toISOString(), lat: m.lat, lon: m.lon,
+      temp: C2F(m.temp), dew: C2F(m.dewp), rh: rhFromTD(m.temp, m.dewp),
+      wind: kt2mph(m.wspd), gust: kt2mph(m.wgst), windDir: typeof m.wdir === 'number' ? m.wdir : null,
+      precip: typeof m.precip === 'number' && m.precip >= 0 && m.precip <= 3 ? (m.precip < 0.01 ? 0 : Math.round(m.precip * 100) / 100) : null,
+    }));
+    await caches.default.put(key, new Response(JSON.stringify({ at: Date.now(), reports }),
+      { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${TILE_KEEP_S}` } })).catch(() => {});
+    return reports;
+  } catch (e) { console.error(`[metar] ${e.name}: ${e.message}`); return kept?.reports ?? null; }
+}
+
+// stations: [{ id (WIMS), name, lat, lon }]. FEMS drops leading zeros from ids in its replies.
+async function rawsReports(stations) {
+  if (!stations.length) return [];
+  const iso = ms => new Date(ms).toISOString().slice(0, 19) + 'Z';
+  try {
+    const res = await upstream(`https://fems.fs2c.usda.gov/api/ext-climatology/download-weather?stationIds=${stations.map(s => s.id).join(',')}` +
+      `&startDate=${iso(Date.now() - 3 * 3600e3)}&endDate=${iso(Date.now())}&dataFormat=csv&dataset=observation&dateTimeFormat=UTC`, {}, RAWS_WX_MS);
+    if (!res.ok) return null;
+    const rows = (await res.text()).trim().split(/\r?\n/).map(l => l.replace(/"/g, '').split(',').map(v => v.trim()));
+    const col = n => rows[0].findIndex(h => h.startsWith(n));
+    const I = { id: col('StationId'), t: col('DateTime'), type: col('ObservationType'), temp: col('Temperature'), rh: col('RelativeHumidity'),
+                precip: col('Precipitation'), wind: col('WindSpeed'), dir: col('WindAzimuth'), gust: col('GustSpeed') };
+    if (I.id < 0 || I.t < 0 || I.temp < 0) return null;
+    const num = (r, i, lo, hi) => { const n = i < 0 ? NaN : parseFloat(r[i]); return n >= lo && n <= hi ? n : null; };
+    const byId = new Map(stations.map(s => [String(s.id).replace(/^0+/, ''), s]));
+    return rows.slice(1).filter(r => r[I.type] === 'O' && byId.has(r[I.id])).map(r => {
+      const s = byId.get(r[I.id]), temp = num(r, I.temp, -80, 135), rh = num(r, I.rh, 1, 100);
+      // Dew point from temperature and humidity (Magnus), °F
+      const c = temp == null ? null : (temp - 32) * 5 / 9, g = c == null || rh == null ? null : Math.log(rh / 100) + 17.625 * c / (243.04 + c);
+      return { id: s.id, name: `${s.name} RAWS`, source: 'RAWS', time: r[I.t], lat: s.lat, lon: s.lon,
+        temp, rh, dew: g == null ? null : C2F(243.04 * g / (17.625 - g)), wind: num(r, I.wind, 0, 150), gust: num(r, I.gust, 0, 200),
+        windDir: num(r, I.dir, 0, 360), precip: num(r, I.precip, 0, 3) };
+    });
+  } catch (e) { console.error(`[raws-wx] ${e.name}: ${e.message}`); return null; }
+}
+
+// Nearest usable reading per value. Gust and direction always come from the report that gave the wind.
+// Airports first: RAWS fill only what is still missing.
+function mergeReports(reports, lat, lon) {
+  const all = reports.filter(r => freshObs(r.time)).map(r => ({ ...r, dist: haverDist(lat, lon, r.lat, r.lon) }));
+  const place = new Map();   // the same airport comes from two sources with slightly different coordinates
+  for (const r of all) place.set(r.id, Math.min(place.get(r.id) ?? Infinity, r.dist));
+  all.forEach(r => { r.dist = place.get(r.id); });
+  all.sort((a, b) => (a.source === 'RAWS') - (b.source === 'RAWS') || a.dist - b.dist || Date.parse(b.time) - Date.parse(a.time));
+  const out = { temp: null, rh: null, wind: null, gust: null, windDir: null, dew: null, precip: null }, sources = {}, capped = [];
+  for (const k of ['temp', 'rh', 'wind', 'dew', 'precip']) {
+    const r = all.find(x => x[k] != null && x.dist <= MAX_STATION_MI);
+    if (!r) { if (all.some(x => x[k] != null)) capped.push(k, ...(k === 'wind' ? ['gust'] : [])); continue; }
+    const src = { id: r.id, name: r.name, distMi: Math.round(r.dist * 10) / 10, source: r.source, time: r.time };
+    out[k] = r[k]; sources[k] = src;
+    if (k === 'wind') {
+      out.gust = r.gust; out.windDir = r.windDir;
+      if (r.gust != null) sources.gust = { ...src };
+      if (r.windDir != null) sources.windDir = { ...src };
+    }
+  }
+  return { out, sources, capped, near: all.filter(r => r.dist <= MAX_STATION_MI) };
+}
+
 async function handleNWS(url) {
   const { lat, lon } = getCoords(url);
+  const has3 = m => ['temp', 'rh', 'wind'].every(k => m.out[k] != null);
+  const rawsNear = () => rawsReports(RAWS_WX_STATIONS.map(s => ({ ...s, d: haverDist(lat, lon, s.lat, s.lon) }))
+    .filter(s => s.d <= MAX_STATION_MI).sort((a, b) => a.d - b.d).slice(0, 4));
 
-  // Step 1: NWS grid → nearest observation stations list
-  const ptRes = await upstream(`https://api.weather.gov/points/${lat},${lon}`,
-    { headers: { 'User-Agent': NWS_UA } });
-  if (!ptRes.ok) return err('NWS points lookup failed', `HTTP ${ptRes.status}`);
-  const ptData = await ptRes.json();
+  // All sources run side by side. Done when all have answered, or GRACE_MS after temp, RH and wind are
+  // complete: one slow source must not hold up a full answer (aviationweather.gov takes 5 s for an area
+  // nobody asked about recently). RAWS are asked as soon as one airport source comes back incomplete.
+  const got = {};
+  const merged = () => mergeReports(Object.values(got).flatMap(r => r || []), lat, lon);
+  await new Promise(done => {
+    let open = 2, rawsAsked = false, timer = null;
+    const askRaws = () => { if (!rawsAsked) { rawsAsked = true; open++; rawsNear().then(back('raws')); } };
+    const late = setTimeout(() => { if (!has3(merged())) askRaws(); }, RAWS_AFTER_MS);
+    const finish = () => { clearTimeout(timer); clearTimeout(late); done(); };
+    const back = k => r => {
+      got[k] = r; open--;
+      const full = has3(merged());
+      if (!full) askRaws();
+      if (!open) finish();
+      else if (full && !timer) timer = setTimeout(finish, GRACE_MS);
+    };
+    nwsReports(lat, lon).then(back('nws'));
+    metarReports(lat, lon).then(back('metar'));
+  });
+  const { nws, metar, raws } = got;
+  const { out, sources, capped: far, near } = merged();
+  // Airports leave rain out when it is dry; "none within the cap" is only known once the RAWS were asked
+  const capped = far.filter(k => k !== 'precip' || got.raws);
 
-  const stationsUrl = ptData?.properties?.observationStations;
-  if (!stationsUrl) return err('No observation stations URL from NWS');
-
-  const stRes = await upstream(stationsUrl, { headers: { 'User-Agent': NWS_UA } });
-  if (!stRes.ok) return err('NWS stations list failed', `HTTP ${stRes.status}`);
-  const stData = await stRes.json();
-
-  const features = (stData?.features || []).slice(0, 8);
-  if (!features.length) return err('No stations found near location');
-
-  // Step 2: Metadata + distance for each station
-  const stationMeta = features.map(f => ({
-    id:     f.properties.stationIdentifier,
-    name:   f.properties.name,
-    lat:    f.geometry?.coordinates?.[1] ?? null,
-    lon:    f.geometry?.coordinates?.[0] ?? null,
-    distMi: f.geometry?.coordinates
-      ? haverDist(lat, lon, f.geometry.coordinates[1], f.geometry.coordinates[0])
-      : 999,
-  }));
-
-  // Step 3: Fetch all observations in parallel
-  const obsResults = await Promise.allSettled(
-    stationMeta.map(s =>
-      upstream(`https://api.weather.gov/stations/${s.id}/observations/latest`,
-        { headers: { 'User-Agent': NWS_UA } })
-        .then(r => r.ok ? r.json() : null)
-        .then(d => ({ ...s, obs: d?.properties ?? null }))
-        .catch(() => ({ ...s, obs: null }))
-    )
-  );
-
-  // Keep only fulfilled results with a recent obs (≤ 2 h old), sort by distance.
-  // A station whose "latest" is hours old must not stand in for current conditions.
-  const fresh = t => { const ms = Date.parse(t); return Number.isFinite(ms) && Date.now() - ms <= OBS_MAX_AGE_MS; };
-  const freshObs = obsResults
-    .filter(r => r.status === 'fulfilled' && r.value.obs != null && fresh(r.value.obs.timestamp))
-    .map(r => r.value)
-    .sort((a, b) => a.distMi - b.distMi);
-  // Distance cap: a reading from > MAX_STATION_MI away is not used. The far ones are kept only to
-  // tell the client *why* a value is missing (response field `capped`).
-  const stations    = freshObs.filter(s => s.distMi <= MAX_STATION_MI);
-  const farStations = freshObs.filter(s => s.distMi >  MAX_STATION_MI);
-  const farHas      = new Set(); // params some station beyond the cap could have supplied
-
-  // Step 4: Per-parameter best value - closest station with non-null reading.
-  // Gust is not picked independently: it comes from the station that supplied wind (below).
-  const extractors = {
-    temp:    obs => C2F(obs?.temperature?.value),
-    rh:      obs => obs?.relativeHumidity?.value != null ? Math.round(obs.relativeHumidity.value) : null,
-    wind:    obs => nwsSpeed2mph(obs?.windSpeed),
-    dew:     obs => C2F(obs?.dewpoint?.value),
-    precip:  obs => nwsPrecip2in(obs?.precipitationLastHour),
-    windDir: obs => obs?.windDirection?.value ?? null,
-  };
-
-  const composite = {};
-  const sources   = {};
-  let windStation = null;
-
-  for (const [param, extract] of Object.entries(extractors)) {
-    for (const s of stations) {
-      const v = extract(s.obs);
-      if (v != null) {
-        composite[param] = v;
-        sources[param]   = {
-          id:     s.id,
-          name:   s.name,
-          distMi: Math.round(s.distMi * 10) / 10,
-          source: 'NWS',
-          time:   s.obs?.timestamp ?? null,
-        };
-        if (param === 'wind') windStation = s;
-        break;
-      }
-    }
-    if (composite[param] == null) {
-      composite[param] = null;
-      if (farStations.some(s => extract(s.obs) != null)) farHas.add(param);
-    }
+  if (!Object.keys(sources).length) {
+    // "No station near" only when a source really answered; otherwise say the sources are down
+    return nws || metar || raws?.length
+      ? err('No recent observations near location', `no station within ${MAX_STATION_MI} mi reported in the last 2 h`)
+      : err('Weather sources not answering', 'NWS, aviationweather.gov and FEMS all failed');
   }
-
-  // Gust only from the station that supplied wind. No gust there → null ("no gusts"), never a
-  // gust borrowed from a farther station paired with a calmer near one.
-  composite.gust = windStation ? nwsSpeed2mph(windStation.obs?.windGust) : null;
-  if (composite.gust != null) sources.gust = { ...sources.wind };
-
-  // Step 5: METAR fallback for any still-null key params
-  const stillMissing = ['temp', 'rh', 'wind'].some(p => composite[p] == null);
-  if (stillMissing) {
-    const ids = stationMeta.slice(0, 5).map(s => s.id).join(',');
-    try {
-      const mRes = await upstream(
-        `https://aviationweather.gov/api/data/metar?ids=${ids}&format=json&hours=3`
-      );
-      if (mRes.ok) {
-        const metars = await mRes.json();
-        // aviationweather.gov JSON (checked 2026-12-04): icaoId, name, obsTime (epoch s), lat, lon,
-        // temp/dewp (°C), wspd/wgst (kt; wgst absent when no gust), wdir. hours=3 → several per station.
-        const mTime = m => m.obsTime ? m.obsTime * 1000 : Date.parse(m.reportTime);
-        const sorted = (Array.isArray(metars) ? metars : [])
-          .filter(m => Date.now() - mTime(m) <= OBS_MAX_AGE_MS)
-          .map(m => {
-            const mLat = m.lat ?? m.latitude;
-            const mLon = m.lon ?? m.longitude;
-            return { ...m, _dist: (mLat != null && mLon != null) ? haverDist(lat, lon, mLat, mLon) : 999 };
-          })
-          .filter(m => {
-            if (m._dist <= MAX_STATION_MI) return true;
-            if (m.temp != null) farHas.add('temp').add('dew').add('rh');
-            if (m.wspd != null) farHas.add('wind');
-            return false;
-          })
-          .sort((a, b) => a._dist - b._dist || mTime(b) - mTime(a)); // nearest, then newest
-
-        for (const m of sorted) {
-          const vals = {
-            temp:    C2F(m.temp),
-            rh:      rhFromTD(m.temp, m.dewp),
-            wind:    kt2mph(m.wspd),
-            dew:     C2F(m.dewp),
-            windDir: typeof m.wdir === 'number' ? m.wdir : null,
-          };
-          const src = {
-            id:     m.icaoId || m.id || m.stationId,
-            name:   m.name || m.site || m.icaoId,
-            distMi: Math.round(m._dist * 10) / 10,
-            source: 'METAR',
-            time:   m.obsTime ? new Date(m.obsTime * 1000).toISOString() : (m.reportTime ?? null),
-          };
-          for (const [param, v] of Object.entries(vals)) {
-            if (composite[param] == null && v != null) {
-              composite[param] = v;
-              sources[param]   = { ...src };
-              // Gust from this same report only (wgst missing → no gusts)
-              if (param === 'wind') {
-                composite.gust = kt2mph(m.wgst);
-                if (composite.gust != null) sources.gust = { ...src };
-              }
-            }
-          }
-        }
-      }
-    } catch (_) { /* METAR fallback - silent fail, NWS data is primary */ }
-  }
-
-  // Every station within the cap stale/missing and no usable METAR → nothing current to show
-  if (!stations.length && !Object.keys(sources).length)
-    return err('No recent observations near location', `no station within ${MAX_STATION_MI} mi reported in the last 2 h`);
-
-  // Params left null only because the nearest reporting station is beyond the cap. Gust follows wind.
-  const capped = ['temp', 'rh', 'wind', 'dew', 'precip', 'windDir']
-    .filter(p => composite[p] == null && farHas.has(p));
-  if (capped.includes('wind')) capped.splice(capped.indexOf('wind') + 1, 0, 'gust');
-
-  const primary = sources.temp ?? (stations[0] ? { id: stations[0].id, name: stations[0].name } : sources.wind ?? Object.values(sources)[0]);
-
+  const primary = sources.temp ?? sources.wind ?? Object.values(sources)[0];
+  const first   = near.find(r => r.pressure != null) || {};
   return json({
     station:    { id: primary.id, name: primary.name },
     // Oldest time among the values actually shown — not just the nearest station's
-    timestamp:  Object.values(sources).map(s => s.time).filter(Boolean)
-                  .sort((a, b) => new Date(a) - new Date(b))[0] ?? stations[0]?.obs?.timestamp,
-    temp:       composite.temp,
-    rh:         composite.rh,
-    wind:       composite.wind,
-    gust:       composite.gust,
-    windDir:    composite.windDir,
-    dew:        composite.dew,
-    precip:     composite.precip,
-    pressure:   stations[0]?.obs?.barometricPressure?.value,
-    visibility: stations[0]?.obs?.visibility?.value,
-    rawText:    stations[0]?.obs?.rawMessage,
-    sources,   // per-parameter source: {id, name, distMi, source}
-    capped,    // params null because no station within capMi had them (e.g. ['wind','gust'])
+    timestamp:  Object.values(sources).map(s => s.time).sort((a, b) => new Date(a) - new Date(b))[0],
+    ...out,
+    pressure:   first.pressure,
+    visibility: first.visibility,
+    rawText:    first.rawText,
+    sources,   // per value: { id, name, distMi, source: 'NWS' | 'METAR' | 'RAWS', time }
+    capped,    // values null because no station within capMi had them (e.g. ['wind','gust'])
     capMi:      MAX_STATION_MI,
+    answered:   Object.fromEntries(['nws', 'metar', 'raws'].map(k => [k, k in got ? !!got[k] : null])),   // null = not asked, or not waited for
   });
 }
 
