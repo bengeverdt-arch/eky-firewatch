@@ -66,7 +66,7 @@ function renderIndex(kind, v) {
   const c = state.clim;
   if (p == null) {
     mark.style.display = 'none';
-    cmp.textContent = v == null && state.fm.held ? 'Hidden: not reliable at this station.'
+    cmp.textContent = v == null && state.fm.held ? 'Hidden. The reason is under Dead Fuel Moisture.'
       : v == null ? 'No FEMS value for this station today.'
       : c?.failed ? 'Station history unavailable — no comparison possible.'
       : 'Loading station history…';

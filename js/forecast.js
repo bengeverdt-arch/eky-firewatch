@@ -67,8 +67,8 @@ function renderFrontNote(note) {
 let lastDays     = null;
 let femsForecast = null; // { byDate: Map(date → row), station, held }
 
-// held: the worker rejected this station's ERC/BI, so the cards leave those rows out
-export function setFemsForecast(rows, station, held = false) {
+// held: why the worker rejected this station's ERC/BI (the cards leave those rows out), or null
+export function setFemsForecast(rows, station, held = null) {
   femsForecast = rows?.length
     ? { byDate: new Map(rows.map(r => [r.date, r])), station, held }
     : null;
@@ -164,7 +164,7 @@ function renderCards(days) {
   const srcEl = document.getElementById('fcastFemsSrc');
   if (srcEl) {
     srcEl.textContent = femsForecast
-      ? `Predicted fuel moisture (daily minimum)${femsForecast.held ? '' : ', ERC & BI'}: FEMS NFDRS forecast for ${femsForecast.station} RAWS — model output from NWS gridded forecast, not a measurement.${femsForecast.held ? ' Predicted ERC and BI are hidden: not reliable at this station.' : ''}`
+      ? `Predicted fuel moisture (daily minimum)${femsForecast.held ? '' : ', ERC & BI'}: FEMS NFDRS forecast for ${femsForecast.station} RAWS — model output from NWS gridded forecast, not a measurement.${femsForecast.held ? ` Predicted ERC and BI are hidden: ${femsForecast.held}.` : ''}`
       : '';
     srcEl.style.display = femsForecast ? 'block' : 'none';
   }

@@ -460,53 +460,93 @@ async function handleNWS(url) {
 const FEMS_HOURLY_MS = 8000;
 
 // ── Bad-value check, station by station ──
+// Runs here on every fresh answer from FEMS; nothing outside the worker and the page is involved.
 // FEMS's fuel model sometimes restarts from its default values (KBDI 100, 1000-hr near 30 %) at a
 // station, which makes 100-hr, 1000-hr, ERC, BI and KBDI wrong for months. It did so nationwide on
-// 2025-01-01 and 2026-12-15 (the second since corrected), and at single stations on 2026-12-23.
-// Limits come from 63,000 station-days at 76 stations, Sep 2024 to Dec 2026: outside restarts KBDI never
-// rose more than 36 in a day, and no 1000-hr rise of 5+ points ended at 25.5 % or more.
-// Restarts that change the numbers less than these limits are not caught.
-const CHECK_DAYS  = 120;  // how far back to look
+// 2025-01-01 and 2026-12-15 (the second since corrected), and at single stations on 2026-12-23. It is
+// not yearly: 12 stations with up to 20 years of record show no other January 1 restart.
+// Limits come from 63,000 station-days at 76 stations (Sep 2024 to Dec 2026) and 12 long records.
+// Largest one-day changes outside restarts: KBDI +36; 1000-hr +6.3 and -3.0; 100-hr +12.4 and -7.9; ERC +17.
+// Not caught: faults smaller than the limits below, and a KBDI that falls when it did not rain (one heavy
+// storm really can drop it by 200 with no sign in the daily fuel moisture minimums).
+const CHECK_DAYS  = 120;  // after a restart, everything slow is hidden this long
+const KBDI_DAYS   = 365;  // KBDI has no such time limit of its own, so it is followed for a year
 const GAP_DAYS    = 14;   // longer silence: the model starts over (seasonal stations do so every spring)
 const SETTLE_DAYS = 42;   // one 1000-hr time lag after such a start before values are shown
+const OLD_DAYS    = 3;    // newest daily values older than this are not shown as current
+const FROZEN_DAYS = 4;    // same 100-hr and 1000-hr this many days running (real ones: never over 2, snow aside)
 const dayMs = d => Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`);
+const LIMITS = { fm1: [0.1, 60], fm10: [0.1, 60], fm100: [0.1, 60], fm1000: [0.1, 60], erc: [0, 200], bi: [0, 400], kbdi: [0, 800] };
+const impossible = (k, v) => v != null && (v < LIMITS[k][0] || v > LIMITS[k][1]);
+const nearDefault = k => k >= 95 && k <= 125;
+// While FEMS flags snow on the ground it holds fuels at fixed values: 1-hr 32.64, 10-hr 25.24, 100-hr 23.25
+const isSnow = r => r?.fm1 != null && Math.abs(r.fm1 - 32.64) < 0.06 && Math.abs((r.fm10 ?? 0) - 25.24) < 0.3;
 
-// rows: [{ date, type, kbdi, fm1000 }] from startDate on; now: latest hourly reading or null.
-// → { ok: true } or { ok: false, hide: 'all' | 'kbdi', why: 'jump' | 'gap' | 'none', date }
+// Does the model restart between two consecutive rows?
+const femsRestart = (a, b) => {
+  const rise = b.kbdi - a.kbdi, wetter = b.fm1000 - a.fm1000;
+  return (wetter > 5 && b.fm1000 >= 25.5) ||
+    (rise > 45 && nearDefault(b.kbdi)) ||
+    // KBDI falls to the default. Heavy rain does this too, but spreads the 1000-hr rise over days.
+    (rise < -60 && nearDefault(b.kbdi) && wetter > 3.3 && b.fm1000 >= 22.5);
+};
+
+// rows: [{ date, type, fm1, fm10, fm100, fm1000, erc, bi, kbdi }] from startDate on; now: latest hourly reading or null.
+// → { ok: true } or { ok: false, hide: 'all' | 'kbdi' | 'every', why, date }   ('all' = the slow values; 'every' = 1-hr and 10-hr too)
+//   why: 'jump' | 'gap' (record starts over) | 'range' (impossible value) | 'frozen' | 'old' | 'none'
 function femsCheck(rows, startDate, now) {
+  const no = (why, date, hide = 'all') => ({ ok: false, hide, why, date });
+  const DAY = 86400000, today = Date.now();
   const full = r => r.kbdi != null && r.fm1000 != null;
   const byDate = (a, b) => a.date < b.date ? -1 : 1;
   const obs  = rows.filter(r => r.type !== 'F' && full(r)).sort(byDate);
-  if (!obs.length) return { ok: false, hide: 'all', why: 'none', date: null };
+  if (!obs.length) return no('none', null);
   const last = obs[obs.length - 1].date;
   const seq  = [...obs];
   if (now && full(now) && now.time.slice(0, 10) >= last) seq.push({ ...now, date: now.time.slice(0, 10) });
   // Predicted rows continue from the model's current state, so they show a restart too
   seq.push(...rows.filter(r => r.type === 'F' && r.date > last && full(r)).sort(byDate));
 
-  const today = Date.now(), nearDefault = k => k >= 95 && k <= 125;
-  let began = dayMs(seq[0].date) - dayMs(startDate) > GAP_DAYS * 86400000 ? seq[0].date : null;
-  let jump = null, kbdiJump = null;
+  let began = dayMs(seq[0].date) - dayMs(startDate) > GAP_DAYS * DAY ? seq[0].date : null;
+  let jump = null, kbdiBad = null, kbdiUp = false;
   for (let i = 1; i < seq.length; i++) {
-    const b = seq[i], a = seq[i - 1];
-    if (dayMs(b.date) - dayMs(a.date) > GAP_DAYS * 86400000) { began = b.date; continue; }
-    const rise = b.kbdi - a.kbdi;
-    if ((b.fm1000 - a.fm1000 > 5 && b.fm1000 >= 25.5) ||
-        (rise > 45 && nearDefault(b.kbdi)) ||
-        // KBDI falls to the default. Heavy rain does this too, but spreads the 1000-hr rise over days.
-        (rise < -60 && nearDefault(b.kbdi) && b.fm1000 - a.fm1000 > 3.3 && b.fm1000 >= 22.5)) jump ||= b.date;
-    else if (rise > 45) kbdiJump ||= b.date;
+    const b = seq[i], a = seq[i - 1], days = Math.max(1, (dayMs(b.date) - dayMs(a.date)) / DAY);
+    // Ground soaked to KBDI 0 after an upward error: the true value is 0 as well, so KBDI is right again
+    if (kbdiBad && kbdiUp && b.kbdi === 0) kbdiBad = null;
+    if (days > GAP_DAYS) { began = b.date; continue; }
+    const d = k => a[k] == null || b[k] == null ? 0 : b[k] - a[k], more = days - 1;   // skipped days may add up
+    const wild = femsRestart(a, b) || d('fm1000') > 8 + 2 * more || d('fm1000') < -5 - 2 * more ||
+                 d('fm100') > 16 + 2 * more || d('fm100') < -11 - 4 * more || d('erc') > 28 + 8 * more;
+    if (wild && today - dayMs(b.date) <= CHECK_DAYS * DAY) jump ||= b.date;
+    if (femsRestart(a, b) || d('kbdi') > 45 + 15 * more) {
+      kbdiUp = d('kbdi') > 0 && (!kbdiBad || kbdiUp);
+      kbdiBad ||= b.date;
+    }
   }
-  if (jump) return { ok: false, hide: 'all', why: 'jump', date: jump };
-  if (began && today - dayMs(began) < SETTLE_DAYS * 86400000) return { ok: false, hide: 'all', why: 'gap', date: began };
-  if (kbdiJump) return { ok: false, hide: 'kbdi', why: 'jump', date: kbdiJump };
+  const odd = seq.find(r => today - dayMs(r.date) <= OLD_DAYS * 2 * DAY && ['fm100', 'fm1000', 'erc', 'bi', 'kbdi'].some(k => impossible(k, r[k])));
+  if (odd) return no('range', odd.date);
+  if (jump) return no('jump', jump);
+  if (today - dayMs(last) > (OLD_DAYS + 1) * DAY) return no('old', last);       // + 1: today counts from midnight UTC
+  let same = obs.length - 1;
+  while (same > 0 && obs[same].fm1000 === obs[same - 1].fm1000 && obs[same].fm100 === obs[same - 1].fm100) same--;
+  const end = obs[obs.length - 1];
+  if (obs.length - same >= FROZEN_DAYS && end.fm100 != null && !isSnow(end)) {
+    // 1-hr and 10-hr stuck too: nothing from this station is a reading
+    const all = obs.slice(same).every(r => r.fm1 === end.fm1 && r.fm10 === end.fm10);
+    return no('frozen', obs[same].date, all ? 'every' : 'all');
+  }
+  if (began && today - dayMs(began) < SETTLE_DAYS * DAY) return no('gap', began);
+  if (kbdiBad) return no('jump', kbdiBad, 'kbdi');
   return { ok: true };
 }
 
 // Blank what the check rejected, so a wrong number never leaves the worker
 function femsScrub(rec, check) {
-  if (!rec || check.ok) return rec;
+  if (!rec) return rec;
   const out = { ...rec };
+  for (const k of ['fm1', 'fm10', 'fm1hr', 'fm10hr']) if (k in out && impossible(k.replace('hr', ''), out[k])) out[k] = null;
+  if (check.ok) return out;
+  if (check.hide === 'every') for (const k of ['fm1', 'fm10', 'fm1hr', 'fm10hr']) if (k in out) out[k] = null;
   for (const k of check.hide === 'kbdi' ? ['kbdi'] : ['fm100', 'fm1000', 'erc', 'bi', 'kbdi', 'fm100hr', 'fm1000hr'])
     if (k in out) out[k] = null;
   return out;
@@ -549,7 +589,7 @@ async function handleFEMS(url) {
   const station = getStation(url);
   if (!station) return err('Invalid station', 'one RAWS station id, digits only', 400);
   const now     = new Date();
-  const start   = new Date(now.getTime() - CHECK_DAYS * 86400000).toISOString().slice(0, 10);
+  const start   = new Date(now.getTime() - KBDI_DAYS * 86400000).toISOString().slice(0, 10);
   const recent  = new Date(now.getTime() - 14 * 86400000).toISOString().slice(0, 10); // older rows only feed the check
   // dataset=all returns observed rows (NFDRType "O") plus FEMS-predicted rows ("F")
   // for today through ~7 days out. Window end extends a week to capture the forecast.
@@ -600,7 +640,8 @@ async function handleFEMS(url) {
   const getV = name => numAt(row, name);
 
   const hourNow = (await hourlyP)[station] || null;
-  const check = femsCheck(rows.map(r => ({ date: dateOf(r), type: typeOf(r), kbdi: numAt(r, 'KBDI'), fm1000: numAt(r, '1000HrFM') })), start, hourNow);
+  const check = femsCheck(rows.map(r => ({ date: dateOf(r), type: typeOf(r), fm1: numAt(r, '1HrFM'), fm10: numAt(r, '10HrFM'), fm100: numAt(r, '100HrFM'),
+    fm1000: numAt(r, '1000HrFM'), erc: numAt(r, 'ERC'), bi: numAt(r, 'BI'), kbdi: numAt(r, 'KBDI') })), start, hourNow);
 
   // FEMS-predicted NFDRS values (from NWS gridded forecast run through NFDRS)
   const r1 = v => v != null ? Math.round(v * 10) / 10 : null;
@@ -621,7 +662,8 @@ async function handleFEMS(url) {
     .map(r => femsScrub(r, check));
 
   return json(femsScrub({
-    check,   // { ok } or { ok: false, hide: 'all' | 'kbdi', why, date }; rejected values are already null
+    check,   // see femsCheck; rejected values are already null
+    snow: isSnow(hourNow || { fm1: getV('1HrFM'), fm10: getV('10HrFM') }),
     forecast,
     stationName: row[nameIdx]?.trim() || 'Unknown',
     stationId:   station,
@@ -958,6 +1000,8 @@ async function handleFemsClim(url) {
   const iType = header.indexOf('NFDRType');
   const iERC  = header.indexOf('ERC');
   const iBI   = header.indexOf('BI');
+  const iK    = header.indexOf('KBDI');
+  const iT    = header.indexOf('1000HrFM');
   if (iDate < 0 || iERC < 0 || iBI < 0) return err('FEMS history: unexpected columns', 'ObservationTime/ERC/BI missing');
 
   const doy = d => Math.floor((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(+d.slice(0, 4), 0, 0)) / 86400000);
@@ -966,15 +1010,21 @@ async function handleFemsClim(url) {
 
   const erc = [], bi = [];
   const years = new Set();
-  for (let k = 1; k < lines.length; k++) {
-    const r = lines[k].replace(/"/g, '').split(',');
-    if (iType >= 0 && r[iType] === 'F') continue;
-    const d = r[iDate];
-    if (!d || !near(d)) continue;
-    if (d >= '2025-01-01' && d < '2025-02-12') continue;   // FEMS restarted every station on Jan 1, 2025: ERC read 0
+  const hist = lines.slice(1).map(l => l.replace(/"/g, '').split(','))
+    .filter(r => r[iDate] && !(iType >= 0 && r[iType] === 'F')).sort((a, b) => a[iDate] < b[iDate] ? -1 : 1);
+  let prev = null, skipTo = 0;
+  for (const r of hist) {
+    const d = r[iDate].slice(0, 10);
+    // Days just after a restart of the fuel model are wrong (ERC reads near 0), so they are not history
+    const cur = { date: d, kbdi: parseFloat(r[iK]), fm1000: parseFloat(r[iT]) };
+    if (!isNaN(cur.kbdi) && !isNaN(cur.fm1000)) {
+      if (prev && dayMs(d) - dayMs(prev.date) <= GAP_DAYS * 86400000 && femsRestart(prev, cur)) skipTo = dayMs(d) + SETTLE_DAYS * 86400000;
+      prev = cur;
+    }
+    if (!near(d) || dayMs(d) < skipTo) continue;
     const e = parseFloat(r[iERC]), b = parseFloat(r[iBI]);
-    if (!isNaN(e)) { erc.push(e); years.add(d.slice(0, 4)); }
-    if (!isNaN(b)) bi.push(b);
+    if (!isNaN(e) && !impossible('erc', e)) { erc.push(e); years.add(d.slice(0, 4)); }
+    if (!isNaN(b) && !impossible('bi', b)) bi.push(b);
   }
   if (erc.length < 100) return err('Not enough history at this station', `${erc.length} days`);
 
