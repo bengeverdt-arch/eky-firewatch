@@ -31,10 +31,14 @@ export const RAWS_STATIONS = [
 // FEMS restarted its observed NFDRS model from defaults at 2026-12-15 00Z (KBDI 100, 100/1000-hr 30 %,
 // ERC 0 at every station), so observed 100-hr, 1000-hr, ERC, BI and KBDI from then on are wrong.
 // They are blanked, never replaced by forecast or estimated values. 1-hr / 10-hr stay.
-// Set FEMS_HOLD_FROM to null only after checking that FEMS has corrected its data.
-export const FEMS_HOLD_FROM = '2026-12-15';
+// LIFTED 2026-12-24 (user OK): FEMS corrected its history, checked at all 11 reporting KY stations.
+// To hide them again, set this to the first bad day, e.g. '2026-12-15'.
+export const FEMS_HOLD_FROM = null;
 export const FEMS_HOLD_MSG  = 'unavailable: FEMS data error';
 export const femsHeld = day => !!FEMS_HOLD_FROM && !!day && String(day).slice(0, 10) >= FEMS_HOLD_FROM;
+// Stations whose KBDI alone is wrong in FEMS (user decision 2026-12-24). Yellow Creek went 153 → 444
+// between Nov 20 and Dec 1, 2026 while its fuels got wetter, then to 538 on Dec 21. Other stations: ≤ 237.
+export const BAD_KBDI = new Set(['159801']);
 // Observed row { fm100, fm1000, … } → copy without the wrong values
 export const scrubObs = (row, day) => row && femsHeld(day)
   ? { ...row, fm100: null, fm1000: null, erc: null, bi: null, kbdi: null, held: true } : row;
