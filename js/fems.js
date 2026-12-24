@@ -1,5 +1,5 @@
 // ── FEMS RAWS fuel moisture fetch + FM bar rendering ──
-import { state, RAWS_STATIONS, FEMS_HOLD_MSG, femsHeld, scrubObs } from './state.js';
+import { state, RAWS_STATIONS, FEMS_HOLD_MSG, BAD_KBDI, femsHeld, scrubObs } from './state.js';
 import { workerFetch } from './api.js';
 import { DIAG, esc } from './diag.js';
 import { recalc, idxColor, RF_10HR } from './calc.js';
@@ -86,6 +86,8 @@ export async function fetchFEMS(wxReady) {
   // FEMS data error: blank the wrong values (see state.js)
   state.fm = scrubObs(state.fm, hourly && !femsHeld(data.obsDate) ? data.now.time : data.obsDate);
   if (state.fm.held) DIAG.warn('FEMS', `100-hr, 1000-hr, ERC, BI, KBDI ${FEMS_HOLD_MSG}`);
+  const badKbdi = BAD_KBDI.has(station);
+  if (badKbdi) { state.fm.kbdi = null; DIAG.warn('FEMS', `KBDI at this station ${FEMS_HOLD_MSG} (FEMS sent ${data.kbdi})`); }
   fetchClim(station); // non-blocking — fills in the ERC/BI comparison
 
   DIAG.ok('FEMS', `station="${data.stationName}" date="${data.obsDate}" 1hr=${state.fm.fm1} 10hr=${state.fm.fm10} 100hr=${state.fm.fm100} ERC=${state.fm.erc} BI=${state.fm.bi} KBDI=${state.fm.kbdi}`);
@@ -119,7 +121,8 @@ export async function fetchFEMS(wxReady) {
     `${srcLabel}<br>` +
     `<span style="color:var(--amber)">${esc(data.stationName)}</span> · Station ${esc(station)} · ${esc(data.obsDate)}${staleNote}` +
     (state.fm.held ? `<br><span style="color:var(--amber)">100-hr, 1000-hr, ERC, BI and KBDI ${FEMS_HOLD_MSG}.</span>`
-     : hourly ? `<br><span style="color:var(--muted2);font-size:0.85em">ERC, BI and KBDI: FEMS daily summary for ${esc(data.obsDate)}.</span>` : '');
+     : hourly ? `<br><span style="color:var(--muted2);font-size:0.85em">ERC, BI${badKbdi ? '' : ' and KBDI'}: FEMS daily summary for ${esc(data.obsDate)}.</span>` : '') +
+    (badKbdi && !state.fm.held ? `<br><span style="color:var(--amber)">KBDI ${FEMS_HOLD_MSG} at this station.</span>` : '');
 
   updateFMBars();
 }
@@ -177,7 +180,7 @@ export function updateFMBars() {
       const q = row.querySelector('.fmq');
       if (q && daily) q.textContent = est ? (b === 'fm1b' ? ' (estimate)' : '') : fm.hourly ? ' (now)' : ' (daily min)';
       // FEMS down → the empty rows say why instead of showing an empty bar
-      row.classList.toggle('nofems', (est || fm.held) && val == null);
+      row.classList.toggle('nofems', (est || !!fm.held) && val == null);
       row.classList.toggle('heldfems', !!fm.held && val == null);
     }
   });
