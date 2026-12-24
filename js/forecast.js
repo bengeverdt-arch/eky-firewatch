@@ -65,11 +65,12 @@ function renderFrontNote(note) {
 // Merged into the NWS forecast cards by date. Either fetch can land first,
 // so both paths re-render the cards.
 let lastDays     = null;
-let femsForecast = null; // { byDate: Map(date → row), station }
+let femsForecast = null; // { byDate: Map(date → row), station, held }
 
-export function setFemsForecast(rows, station) {
+// held: why the worker rejected this station's ERC/BI (the cards leave those rows out), or null
+export function setFemsForecast(rows, station, held = null) {
   femsForecast = rows?.length
-    ? { byDate: new Map(rows.map(r => [r.date, r])), station }
+    ? { byDate: new Map(rows.map(r => [r.date, r])), station, held }
     : null;
   if (lastDays) renderCards(lastDays);
 }
@@ -152,8 +153,8 @@ function renderCards(days) {
             <div class="fcast-fems-lbl" data-term="FEMS">FEMS PREDICTED</div>
             ${femsRow('1-hr min',  '1HR',  fx.fm1,  '%', c_fm(fx.fm1))}
             ${femsRow('10-hr min', '10HR', fx.fm10, '%', c_fm(fx.fm10))}
-            ${femsRow('ERC', 'ERC', fx.erc != null ? Math.round(fx.erc) : null, '', idxColor('erc', fx.erc))}
-            ${femsRow('BI',  'BI',  fx.bi  != null ? Math.round(fx.bi)  : null, '', idxColor('bi', fx.bi))}
+            ${femsForecast.held ? '' : femsRow('ERC', 'ERC', fx.erc != null ? Math.round(fx.erc) : null, '', idxColor('erc', fx.erc))
+              + femsRow('BI',  'BI',  fx.bi  != null ? Math.round(fx.bi)  : null, '', idxColor('bi', fx.bi))}
           </div>`;
         })()}
         <div class="fcastshort">${esc(d.shortFcast||'')}</div>
@@ -163,7 +164,7 @@ function renderCards(days) {
   const srcEl = document.getElementById('fcastFemsSrc');
   if (srcEl) {
     srcEl.textContent = femsForecast
-      ? `Predicted fuel moisture (daily minimum), ERC & BI: FEMS NFDRS forecast for ${femsForecast.station} RAWS — model output from NWS gridded forecast, not a measurement.`
+      ? `Predicted fuel moisture (daily minimum)${femsForecast.held ? '' : ', ERC & BI'}: FEMS NFDRS forecast for ${femsForecast.station} RAWS — model output from NWS gridded forecast, not a measurement.${femsForecast.held ? ` Predicted ERC and BI are hidden: ${femsForecast.held}.` : ''}`
       : '';
     srcEl.style.display = femsForecast ? 'block' : 'none';
   }

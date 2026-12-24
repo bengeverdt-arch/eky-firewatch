@@ -12,6 +12,22 @@ function prevDay(ymd) {
   return d.toLocaleDateString('en-CA');
 }
 
+// Worker's check of this station (femsCheck in worker.js) → why values are hidden, or null when none are.
+// A worker older than 2.5 sends no check: shown as before.
+const monthDay = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function checkWhy(check) {
+  if (!check || check.ok) return null;
+  const d = check.date ? monthDay(check.date) : '';
+  return {
+    jump:   `FEMS data error at this station (sudden jump on ${d})`,
+    gap:    `this station's FEMS record starts over on ${d} and needs six weeks to settle`,
+    range:  `FEMS sent an impossible value for this station (${d})`,
+    frozen: `FEMS has repeated the same values for this station since ${d}`,
+    old:    `no new FEMS daily values for this station since ${d}`,
+    none:   'FEMS has no daily values for this station',
+  }[check.why] || 'could not check this station for FEMS errors';
+}
+
 const titleCase = s => s ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : null;
 
 // 20-yr station history around today's date (worker caches 24 hr)
@@ -57,7 +73,6 @@ export async function fetchFEMS(wxReady) {
     useFMEstimate(); return;
   }
 
-  setFemsForecast(data.forecast, data.stationName);
   if (data.forecast?.length) DIAG.ok('FEMS', `${data.forecast.length} days of FEMS predicted NFDRS`);
 
   if (data.header) DIAG.info('FEMS', `CSV columns: ${data.header.join(', ')}`);
@@ -85,8 +100,14 @@ export async function fetchFEMS(wxReady) {
   } else DIAG.info('FEMS', data.now ? `hourly obs too old (${data.now.time}) — daily summary shown` : 'no hourly obs — daily summary shown');
   // FEMS data error: blank the wrong values (see state.js)
   state.fm = scrubObs(state.fm, hourly && !femsHeld(data.obsDate) ? data.now.time : data.obsDate);
-  if (state.fm.held) DIAG.warn('FEMS', `100-hr, 1000-hr, ERC, BI, KBDI ${FEMS_HOLD_MSG}`);
-  const badKbdi = BAD_KBDI.has(station);
+  // The worker already blanked what its station check rejected; the page only says why
+  const why = checkWhy(data.check);
+  const kbdiOnly = !!why && data.check.hide === 'kbdi';
+  if (why && !kbdiOnly) state.fm.held = true;
+  const heldMsg = why && !kbdiOnly ? `unavailable: ${why}` : FEMS_HOLD_MSG;
+  if (state.fm.held) DIAG.warn('FEMS', `100-hr, 1000-hr, ERC, BI, KBDI ${heldMsg}`);
+  setFemsForecast(data.check?.hide === 'every' ? null : data.forecast, data.stationName, why && !kbdiOnly ? why : null);
+  const badKbdi = BAD_KBDI.has(station) || kbdiOnly;
   if (badKbdi) { state.fm.kbdi = null; DIAG.warn('FEMS', `KBDI at this station ${FEMS_HOLD_MSG} (FEMS sent ${data.kbdi})`); }
   fetchClim(station); // non-blocking — fills in the ERC/BI comparison
 
@@ -96,7 +117,7 @@ export async function fetchFEMS(wxReady) {
     DIAG.warn('FEMS','All FM values null — check Worker CSV parsing');
     await wxReady?.catch(() => {});
     if (switched()) return;
-    useFMEstimate(); return;
+    useFMEstimate(why); return;
   }
 
   // Local calendar date (en-CA formats as YYYY-MM-DD) — UTC flips to tomorrow in the evening
@@ -120,9 +141,11 @@ export async function fetchFEMS(wxReady) {
   document.getElementById('fmSrc').innerHTML =
     `${srcLabel}<br>` +
     `<span style="color:var(--amber)">${esc(data.stationName)}</span> · Station ${esc(station)} · ${esc(data.obsDate)}${staleNote}` +
-    (state.fm.held ? `<br><span style="color:var(--amber)">100-hr, 1000-hr, ERC, BI and KBDI ${FEMS_HOLD_MSG}.</span>`
+    (state.fm.held ? `<br><span style="color:var(--amber)">100-hr, 1000-hr, ERC, BI and KBDI ${esc(heldMsg)}.</span>`
      : hourly ? `<br><span style="color:var(--muted2);font-size:0.85em">ERC, BI${badKbdi ? '' : ' and KBDI'}: FEMS daily summary for ${esc(data.obsDate)}.</span>` : '') +
-    (badKbdi && !state.fm.held ? `<br><span style="color:var(--amber)">KBDI ${FEMS_HOLD_MSG} at this station.</span>` : '');
+    (badKbdi && !state.fm.held ? `<br><span style="color:var(--amber)">KBDI ${kbdiOnly ? `unavailable: ${esc(why)}` : `${FEMS_HOLD_MSG} at this station`}.</span>` : '') +
+    // FEMS holds fuels at fixed values while its snow flag is on: they look like stuck readings
+    (data.snow ? `<br><span style="color:var(--muted2);font-size:0.85em">FEMS counts this station as snow-covered, so its fuel moistures are fixed snow values, not readings.</span>` : '');
 
   updateFMBars();
 }
@@ -138,10 +161,14 @@ export async function changeStation(id) {
   await fetchFEMS();
 }
 
-export function useFMEstimate() {
+// why: the worker rejected everything from this station (reason text)
+export function useFMEstimate(why = null) {
   // FEMS down: show ONLY a 1-hr estimate (fine fuels track the air within about an hour, so an
   // equilibrium-moisture estimate from current temp/RH is meaningful). 10/100/1000-hr respond over
   // days–weeks and can't be estimated from one observation → "—" / "no FEMS data".
+  // Name the selected station: the header would otherwise keep the previous one
+  const hRaws = document.getElementById('hRaws');
+  if (hRaws) hRaws.textContent = (RAWS_STATIONS.find(s => s.id === state.FEMS_STATION)?.name || state.FEMS_STATION).toUpperCase();
   DIAG.warn('FM-EST','FEMS unavailable — 1-hr estimate from current temp/RH only');
   const {rh, temp, precip} = state.wx;
   let fm1 = null;
@@ -158,7 +185,7 @@ export function useFMEstimate() {
                station: null, obsDate: null, estimated: true };
   if (fm1 != null) DIAG.ok('FM-EST',`1-hr estimate ${fm1}%`);
   document.getElementById('fmSrc').innerHTML =
-    `<span style="color:var(--amber)">⚠ FEMS unavailable — ${fm1 != null ? '1-hr estimate from current temp/RH; no 10/100/1000-hr data.' : 'no fuel moisture data (no current temp/RH for an estimate either).'}</span><br>`+
+    `<span style="color:var(--amber)">⚠ FEMS ${why ? `values hidden: ${esc(why)}` : 'unavailable'} — ${fm1 != null ? '1-hr estimate from current temp/RH; no 10/100/1000-hr data.' : 'no fuel moisture data (no current temp/RH for an estimate either).'}</span><br>`+
     `<span style="color:var(--muted2)">Verify with RAWS or KDF field reading before any ops decision.</span>`;
   updateFMBars();
 }

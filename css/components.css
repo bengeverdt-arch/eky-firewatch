@@ -102,7 +102,7 @@
 .fmestnote{font-family:var(--mono);font-size:10px;color:var(--amber);margin-top:4px;line-height:1.4}
 .fmrow.nofems .fmtrack{background:none;height:auto;overflow:visible}
 .fmrow.nofems .fmtrack::after{content:'no FEMS data';font-family:var(--mono);font-size:9px;color:var(--muted);letter-spacing:.5px}
-.fmrow.heldfems .fmtrack::after{content:'unavailable: FEMS data error';color:var(--amber)}
+.fmrow.heldfems .fmtrack::after{content:'hidden, see note above';color:var(--amber)}
 .fmq{text-transform:none;letter-spacing:.3px;font-size:8.5px;color:var(--muted2)}
 #rawsSelect{font-size:11px}
 .fmtrack{flex:1;height:5px;background:var(--border2);border-radius:3px;overflow:hidden}
