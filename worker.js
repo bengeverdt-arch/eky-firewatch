@@ -219,10 +219,10 @@ export default {
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
         case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
         case '/mapdata':      response = await handleMapdata(url, CORS, err, env);           break;
-        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.5' }); break;
+        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.6' }); break;
         default:
           response = json({
-            name: 'EKY Fire Watch API', version: '2.5',
+            name: 'EKY Fire Watch API', version: '2.6',
             endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/firms', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
           });
       }
@@ -465,8 +465,9 @@ const FEMS_HOURLY_MS = 8000;
 // station, which makes 100-hr, 1000-hr, ERC, BI and KBDI wrong for months. It did so nationwide on
 // 2025-01-01 and 2026-12-15 (the second since corrected), and at single stations on 2026-12-23. It is
 // not yearly: 12 stations with up to 20 years of record show no other January 1 restart.
-// Limits come from 63,000 station-days at 76 stations (Sep 2024 to Dec 2026) and 12 long records.
-// Largest one-day changes outside restarts: KBDI +36; 1000-hr +6.3 and -3.0; 100-hr +12.4 and -7.9; ERC +17.
+// Limits come from 63,000 station-days at 76 stations (Sep 2024 to Dec 2026) and 215,000 at 43 stations with
+// long records. Largest one-day changes that look real: KBDI +67 (Washington coast, June 2021 heat wave);
+// 1000-hr +8.7 and -3; 100-hr +14.5 and -10.5; ERC +17.
 // Not caught: faults smaller than the limits below, and a KBDI that falls when it did not rain (one heavy
 // storm really can drop it by 200 with no sign in the daily fuel moisture minimums).
 const CHECK_DAYS  = 120;  // after a restart, everything slow is hidden this long
@@ -482,11 +483,16 @@ const nearDefault = k => k >= 95 && k <= 125;
 // While FEMS flags snow on the ground it holds fuels at fixed values: 1-hr 32.64, 10-hr 25.24, 100-hr 23.25
 const isSnow = r => r?.fm1 != null && Math.abs(r.fm1 - 32.64) < 0.06 && Math.abs((r.fm10 ?? 0) - 25.24) < 0.3;
 
-// Does the model restart between two consecutive rows?
+// Does the model restart between two consecutive rows? A big 1000-hr rise alone is not proof: long rain, or
+// a rain gauge that will not stop, can add 5 to 9 points in a day (Jackson Co KY 2025-06-23, Pilgrim KY
+// 2014-09-02), and that dries out within weeks. So KBDI must be near its default too, or the 1000-hr must
+// land near its own (29+; rain on the day of a restart can already have pulled KBDI below 100). With the
+// 100-hr soaked the day before, the rise is taken as rain (Pilgrim KY 2014-08-20, WVU Research Forest 2025-07-20).
 const femsRestart = (a, b) => {
-  const rise = b.kbdi - a.kbdi, wetter = b.fm1000 - a.fm1000;
-  return (wetter > 5 && b.fm1000 >= 25.5) ||
-    (rise > 45 && nearDefault(b.kbdi)) ||
+  const rise = b.kbdi - a.kbdi, wetter = b.fm1000 - a.fm1000, dry = (a.fm100 ?? 0) < 26;
+  return (dry && wetter > 5 && b.fm1000 >= 25.5 && (nearDefault(b.kbdi) || nearDefault(a.kbdi))) ||
+    (dry && wetter > 3 && b.fm1000 >= 29 && b.kbdi <= 125) ||
+    (rise > 45 && b.kbdi >= 95 && b.kbdi <= 110 && wetter > -0.5) ||   // real heat that lifts KBDI this fast also dries the 1000-hr
     // KBDI falls to the default. Heavy rain does this too, but spreads the 1000-hr rise over days.
     (rise < -60 && nearDefault(b.kbdi) && wetter > 3.3 && b.fm1000 >= 22.5);
 };
@@ -515,10 +521,11 @@ function femsCheck(rows, startDate, now) {
     if (kbdiBad && kbdiUp && b.kbdi === 0) kbdiBad = null;
     if (days > GAP_DAYS) { began = b.date; continue; }
     const d = k => a[k] == null || b[k] == null ? 0 : b[k] - a[k], more = days - 1;   // skipped days may add up
-    const wild = femsRestart(a, b) || d('fm1000') > 8 + 2 * more || d('fm1000') < -5 - 2 * more ||
-                 d('fm100') > 16 + 2 * more || d('fm100') < -11 - 4 * more || d('erc') > 28 + 8 * more;
-    if (wild && today - dayMs(b.date) <= CHECK_DAYS * DAY) jump ||= b.date;
-    if (femsRestart(a, b) || d('kbdi') > 45 + 15 * more) {
+    const wild = femsRestart(a, b) || d('fm1000') > 10 + 2 * more || d('fm1000') < -5 - 2 * more ||
+                 d('fm100') > 16 + 2 * more || d('fm100') < -13 - 4 * more || d('erc') > 28 + 8 * more;
+    // A jump that is not a restart fades as the fuels adjust, so it hides values for a shorter time
+    if (wild && today - dayMs(b.date) <= (femsRestart(a, b) ? CHECK_DAYS : SETTLE_DAYS) * DAY) jump ||= b.date;
+    if (femsRestart(a, b) || d('kbdi') > 85 + 40 * more) {
       kbdiUp = d('kbdi') > 0 && (!kbdiBad || kbdiUp);
       kbdiBad ||= b.date;
     }
@@ -530,7 +537,7 @@ function femsCheck(rows, startDate, now) {
   let same = obs.length - 1;
   while (same > 0 && obs[same].fm1000 === obs[same - 1].fm1000 && obs[same].fm100 === obs[same - 1].fm100) same--;
   const end = obs[obs.length - 1];
-  if (obs.length - same >= FROZEN_DAYS && end.fm100 != null && !isSnow(end)) {
+  if (obs.length - same >= FROZEN_DAYS && end.fm100 != null && !obs.slice(same).some(isSnow)) {
     // 1-hr and 10-hr stuck too: nothing from this station is a reading
     const all = obs.slice(same).every(r => r.fm1 === end.fm1 && r.fm10 === end.fm10);
     return no('frozen', obs[same].date, all ? 'every' : 'all');
@@ -1002,6 +1009,7 @@ async function handleFemsClim(url) {
   const iBI   = header.indexOf('BI');
   const iK    = header.indexOf('KBDI');
   const iT    = header.indexOf('1000HrFM');
+  const iH    = header.indexOf('100HrFM');
   if (iDate < 0 || iERC < 0 || iBI < 0) return err('FEMS history: unexpected columns', 'ObservationTime/ERC/BI missing');
 
   const doy = d => Math.floor((Date.UTC(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)) - Date.UTC(+d.slice(0, 4), 0, 0)) / 86400000);
@@ -1016,7 +1024,7 @@ async function handleFemsClim(url) {
   for (const r of hist) {
     const d = r[iDate].slice(0, 10);
     // Days just after a restart of the fuel model are wrong (ERC reads near 0), so they are not history
-    const cur = { date: d, kbdi: parseFloat(r[iK]), fm1000: parseFloat(r[iT]) };
+    const cur = { date: d, kbdi: parseFloat(r[iK]), fm1000: parseFloat(r[iT]), fm100: parseFloat(r[iH]) || null };
     if (!isNaN(cur.kbdi) && !isNaN(cur.fm1000)) {
       if (prev && dayMs(d) - dayMs(prev.date) <= GAP_DAYS * 86400000 && femsRestart(prev, cur)) skipTo = dayMs(d) + SETTLE_DAYS * 86400000;
       prev = cur;
