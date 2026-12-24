@@ -321,7 +321,8 @@ async function keepLast(name, freshMs, load) {
   const kept = await caches.default.match(key).then(r => r?.json()).catch(() => null);
   if (kept && Date.now() - kept.at < freshMs) return kept.reports;
   const reports = await load().catch(e => { console.error(`[${name}] ${e.name}: ${e.message}`); return null; });
-  if (!reports) return kept?.reports ?? null;
+  if (!reports?.length && kept?.reports.length) return kept.reports;   // failed, or suddenly empty
+  if (!reports) return null;
   await caches.default.put(key, new Response(JSON.stringify({ at: Date.now(), reports }),
     { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=5400' } })).catch(() => {});
   return reports;
@@ -358,6 +359,7 @@ async function rawsReports(stations) {
   return keepLast(`raws/${stations.map(s => s.id).sort().join(',')}`, 8 * 60000, async () => {
     const res = await upstream(`https://fems.fs2c.usda.gov/api/ext-climatology/download-weather?stationIds=${stations.map(s => s.id).join(',')}` +
       `&startDate=${iso(Date.now() - 3 * 3600e3)}&endDate=${iso(Date.now())}&dataFormat=csv&dataset=observation&dateTimeFormat=UTC`, {}, RAWS_WX_MS);
+    if (res.status === 400) return [];        // FEMS's answer when none of these stations has data
     if (!res.ok) return null;
     const rows = (await res.text()).trim().split(/\r?\n/).map(l => l.replace(/"/g, '').split(',').map(v => v.trim()));
     const col = n => rows[0].findIndex(h => h.startsWith(n));
