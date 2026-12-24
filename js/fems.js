@@ -12,6 +12,16 @@ function prevDay(ymd) {
   return d.toLocaleDateString('en-CA');
 }
 
+// Worker's check for a FEMS model restart at this station → reason text, or null when nothing is hidden.
+// A worker older than 2.5 sends no check: shown as before.
+const monthDay = iso => new Date(`${iso}T12:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+function checkMsg(check) {
+  if (!check || check.ok) return null;
+  return check.why === 'jump' ? `unavailable: FEMS data error at this station (sudden jump on ${monthDay(check.date)})`
+    : check.why === 'gap' ? `unavailable: this station's FEMS record starts over on ${monthDay(check.date)} and needs six weeks to settle`
+    : 'unavailable: could not check this station for FEMS errors';
+}
+
 const titleCase = s => s ? s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()) : null;
 
 // 20-yr station history around today's date (worker caches 24 hr)
@@ -57,7 +67,6 @@ export async function fetchFEMS(wxReady) {
     useFMEstimate(); return;
   }
 
-  setFemsForecast(data.forecast, data.stationName);
   if (data.forecast?.length) DIAG.ok('FEMS', `${data.forecast.length} days of FEMS predicted NFDRS`);
 
   if (data.header) DIAG.info('FEMS', `CSV columns: ${data.header.join(', ')}`);
@@ -85,8 +94,13 @@ export async function fetchFEMS(wxReady) {
   } else DIAG.info('FEMS', data.now ? `hourly obs too old (${data.now.time}) — daily summary shown` : 'no hourly obs — daily summary shown');
   // FEMS data error: blank the wrong values (see state.js)
   state.fm = scrubObs(state.fm, hourly && !femsHeld(data.obsDate) ? data.now.time : data.obsDate);
-  if (state.fm.held) DIAG.warn('FEMS', `100-hr, 1000-hr, ERC, BI, KBDI ${FEMS_HOLD_MSG}`);
-  const badKbdi = BAD_KBDI.has(station);
+  // The worker already blanked what its station check rejected; the page only says why
+  const why = checkMsg(data.check);
+  if (why && data.check.hide === 'all') state.fm.held = true;
+  const heldMsg = why || FEMS_HOLD_MSG;
+  if (state.fm.held) DIAG.warn('FEMS', `100-hr, 1000-hr, ERC, BI, KBDI ${heldMsg}`);
+  setFemsForecast(data.forecast, data.stationName, !!why && data.check.hide === 'all');
+  const badKbdi = BAD_KBDI.has(station) || data.check?.hide === 'kbdi';
   if (badKbdi) { state.fm.kbdi = null; DIAG.warn('FEMS', `KBDI at this station ${FEMS_HOLD_MSG} (FEMS sent ${data.kbdi})`); }
   fetchClim(station); // non-blocking — fills in the ERC/BI comparison
 
@@ -120,7 +134,7 @@ export async function fetchFEMS(wxReady) {
   document.getElementById('fmSrc').innerHTML =
     `${srcLabel}<br>` +
     `<span style="color:var(--amber)">${esc(data.stationName)}</span> · Station ${esc(station)} · ${esc(data.obsDate)}${staleNote}` +
-    (state.fm.held ? `<br><span style="color:var(--amber)">100-hr, 1000-hr, ERC, BI and KBDI ${FEMS_HOLD_MSG}.</span>`
+    (state.fm.held ? `<br><span style="color:var(--amber)">100-hr, 1000-hr, ERC, BI and KBDI ${esc(heldMsg)}.</span>`
      : hourly ? `<br><span style="color:var(--muted2);font-size:0.85em">ERC, BI${badKbdi ? '' : ' and KBDI'}: FEMS daily summary for ${esc(data.obsDate)}.</span>` : '') +
     (badKbdi && !state.fm.held ? `<br><span style="color:var(--amber)">KBDI ${FEMS_HOLD_MSG} at this station.</span>` : '');
 

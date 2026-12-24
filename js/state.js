@@ -40,5 +40,6 @@ export const femsHeld = day => !!FEMS_HOLD_FROM && !!day && String(day).slice(0,
 // between Nov 20 and Dec 1, 2026 while its fuels got wetter, then to 538 on Dec 21. Other stations: ≤ 237.
 export const BAD_KBDI = new Set(['159801']);
 // Observed row { fm100, fm1000, … } → copy without the wrong values
+// The worker also checks each station by itself and blanks a restart there (femsCheck in worker.js, 2.5+).
 export const scrubObs = (row, day) => row && femsHeld(day)
   ? { ...row, fm100: null, fm1000: null, erc: null, bi: null, kbdi: null, held: true } : row;

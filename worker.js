@@ -219,10 +219,10 @@ export default {
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
         case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
         case '/mapdata':      response = await handleMapdata(url, CORS, err, env);           break;
-        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.4' }); break;
+        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.5' }); break;
         default:
           response = json({
-            name: 'EKY Fire Watch API', version: '2.4',
+            name: 'EKY Fire Watch API', version: '2.5',
             endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/firms', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
           });
       }
@@ -458,6 +458,60 @@ async function handleNWS(url) {
 // back to the daily summary. Window = last 6 h, full ISO times (date-only returns just 00:00Z).
 // FEMS rounds endDate up to the next hour → an empty row per station; rows without FM are skipped.
 const FEMS_HOURLY_MS = 8000;
+
+// ── Bad-value check, station by station ──
+// FEMS's fuel model sometimes restarts from its default values (KBDI 100, 1000-hr near 30 %) at a
+// station, which makes 100-hr, 1000-hr, ERC, BI and KBDI wrong for months. It did so nationwide on
+// 2025-01-01 and 2026-12-15 (the second since corrected), and at single stations on 2026-12-23.
+// Limits come from 63,000 station-days at 76 stations, Sep 2024 to Dec 2026: outside restarts KBDI never
+// rose more than 36 in a day, and no 1000-hr rise of 5+ points ended at 25.5 % or more.
+// Restarts that change the numbers less than these limits are not caught.
+const CHECK_DAYS  = 120;  // how far back to look
+const GAP_DAYS    = 14;   // longer silence: the model starts over (seasonal stations do so every spring)
+const SETTLE_DAYS = 42;   // one 1000-hr time lag after such a start before values are shown
+const dayMs = d => Date.parse(`${String(d).slice(0, 10)}T00:00:00Z`);
+
+// rows: [{ date, type, kbdi, fm1000 }] from startDate on; now: latest hourly reading or null.
+// → { ok: true } or { ok: false, hide: 'all' | 'kbdi', why: 'jump' | 'gap' | 'none', date }
+function femsCheck(rows, startDate, now) {
+  const full = r => r.kbdi != null && r.fm1000 != null;
+  const byDate = (a, b) => a.date < b.date ? -1 : 1;
+  const obs  = rows.filter(r => r.type !== 'F' && full(r)).sort(byDate);
+  if (!obs.length) return { ok: false, hide: 'all', why: 'none', date: null };
+  const last = obs[obs.length - 1].date;
+  const seq  = [...obs];
+  if (now && full(now) && now.time.slice(0, 10) >= last) seq.push({ ...now, date: now.time.slice(0, 10) });
+  // Predicted rows continue from the model's current state, so they show a restart too
+  seq.push(...rows.filter(r => r.type === 'F' && r.date > last && full(r)).sort(byDate));
+
+  const today = Date.now(), nearDefault = k => k >= 95 && k <= 125;
+  let began = dayMs(seq[0].date) - dayMs(startDate) > GAP_DAYS * 86400000 ? seq[0].date : null;
+  let jump = null, kbdiJump = null;
+  for (let i = 1; i < seq.length; i++) {
+    const b = seq[i], a = seq[i - 1];
+    if (dayMs(b.date) - dayMs(a.date) > GAP_DAYS * 86400000) { began = b.date; continue; }
+    const rise = b.kbdi - a.kbdi;
+    if ((b.fm1000 - a.fm1000 > 5 && b.fm1000 >= 25.5) ||
+        (rise > 45 && nearDefault(b.kbdi)) ||
+        // KBDI falls to the default. Heavy rain does this too, but spreads the 1000-hr rise over days.
+        (rise < -60 && nearDefault(b.kbdi) && b.fm1000 - a.fm1000 > 3.3 && b.fm1000 >= 22.5)) jump ||= b.date;
+    else if (rise > 45) kbdiJump ||= b.date;
+  }
+  if (jump) return { ok: false, hide: 'all', why: 'jump', date: jump };
+  if (began && today - dayMs(began) < SETTLE_DAYS * 86400000) return { ok: false, hide: 'all', why: 'gap', date: began };
+  if (kbdiJump) return { ok: false, hide: 'kbdi', why: 'jump', date: kbdiJump };
+  return { ok: true };
+}
+
+// Blank what the check rejected, so a wrong number never leaves the worker
+function femsScrub(rec, check) {
+  if (!rec || check.ok) return rec;
+  const out = { ...rec };
+  for (const k of check.hide === 'kbdi' ? ['kbdi'] : ['fm100', 'fm1000', 'erc', 'bi', 'kbdi', 'fm100hr', 'fm1000hr'])
+    if (k in out) out[k] = null;
+  return out;
+}
+
 async function femsHourlyNow(ids) {
   try {
     const now = new Date();
@@ -473,14 +527,14 @@ async function femsHourlyNow(ids) {
     const ci = name => header.indexOf(name);
     const I = { id: ci('stationId'), t: ci('observationTime'), type: ci('NFDRType'),
                 fm1: ci('oneHR_TL_FuelMoisture'), fm10: ci('tenHR_TL_FuelMoisture'),
-                fm100: ci('hundredHR_TL_FuelMoisture'), fm1000: ci('thousandHR_TL_FuelMoisture') };
+                fm100: ci('hundredHR_TL_FuelMoisture'), fm1000: ci('thousandHR_TL_FuelMoisture'), kbdi: ci('kbdi') };
     if (I.id < 0 || I.t < 0 || I.fm10 < 0) return {};
     const num = (r, i) => { if (i < 0) return null; const n = parseFloat(r[i]); return isNaN(n) ? null : Math.round(n * 10) / 10; };
     const out = {};
     for (const l of lines.slice(1)) {
       const r = l.replace(/"/g, '').split(',').map(v => v.trim());
       if (I.type >= 0 && r[I.type] !== 'O') continue;
-      const rec = { time: r[I.t], fm1: num(r, I.fm1), fm10: num(r, I.fm10), fm100: num(r, I.fm100), fm1000: num(r, I.fm1000) };
+      const rec = { time: r[I.t], fm1: num(r, I.fm1), fm10: num(r, I.fm10), fm100: num(r, I.fm100), fm1000: num(r, I.fm1000), kbdi: num(r, I.kbdi) };
       if (!r[I.id] || !rec.time || (rec.fm1 == null && rec.fm10 == null)) continue;
       if (!out[r[I.id]] || rec.time > out[r[I.id]].time) out[r[I.id]] = rec;
     }
@@ -495,7 +549,8 @@ async function handleFEMS(url) {
   const station = getStation(url);
   if (!station) return err('Invalid station', 'one RAWS station id, digits only', 400);
   const now     = new Date();
-  const start   = new Date(now.getTime() - 14 * 86400000).toISOString().slice(0, 10);
+  const start   = new Date(now.getTime() - CHECK_DAYS * 86400000).toISOString().slice(0, 10);
+  const recent  = new Date(now.getTime() - 14 * 86400000).toISOString().slice(0, 10); // older rows only feed the check
   // dataset=all returns observed rows (NFDRType "O") plus FEMS-predicted rows ("F")
   // for today through ~7 days out. Window end extends a week to capture the forecast.
   const fEnd    = new Date(now.getTime() + 8 * 86400000).toISOString().slice(0, 10);
@@ -534,14 +589,18 @@ async function handleFEMS(url) {
   const hasData = r => ['1HrFM', '10HrFM', 'ERC', 'KBDI'].some(col => numAt(r, col) != null);
 
   // Latest observed row with data (forecast rows are excluded so "current" stays measured)
+  const dateOf = r => r[dateIdx]?.trim() || '';
   let row = null;
   for (let i = rows.length - 1; i >= 0; i--) {
-    if (typeOf(rows[i]) !== 'F' && hasData(rows[i])) { row = rows[i]; break; }
+    if (typeOf(rows[i]) !== 'F' && dateOf(rows[i]) >= recent && hasData(rows[i])) { row = rows[i]; break; }
   }
 
   if (!row) return err('FEMS no valid data rows', `${rows.length} rows checked, all empty`);
 
   const getV = name => numAt(row, name);
+
+  const hourNow = (await hourlyP)[station] || null;
+  const check = femsCheck(rows.map(r => ({ date: dateOf(r), type: typeOf(r), kbdi: numAt(r, 'KBDI'), fm1000: numAt(r, '1000HrFM') })), start, hourNow);
 
   // FEMS-predicted NFDRS values (from NWS gridded forecast run through NFDRS)
   const r1 = v => v != null ? Math.round(v * 10) / 10 : null;
@@ -558,9 +617,11 @@ async function handleFEMS(url) {
       ic:     r1(numAt(r, 'IC')),
       sc:     r1(numAt(r, 'SC')),
       kbdi:   numAt(r, 'KBDI'),
-    }));
+    }))
+    .map(r => femsScrub(r, check));
 
-  return json({
+  return json(femsScrub({
+    check,   // { ok } or { ok: false, hide: 'all' | 'kbdi', why, date }; rejected values are already null
     forecast,
     stationName: row[nameIdx]?.trim() || 'Unknown',
     stationId:   station,
@@ -576,9 +637,9 @@ async function handleFEMS(url) {
     ic:       getV('IC'),
     sc:       getV('SC'),
     fuelModel: row[ci('FuelModel')]?.trim() || null,
-    // Latest HOURLY observation (FEMS NFDRS hourly): { time (UTC ISO), fm1, fm10, fm100, fm1000 } or null
-    now: (await hourlyP)[station] || null,
-  });
+    // Latest HOURLY observation (FEMS NFDRS hourly): { time (UTC ISO), fm1, fm10, fm100, fm1000, kbdi } or null
+    now: femsScrub(hourNow, check),
+  }, check));
 }
 
 // ─────────────────────────────────────────────
@@ -910,6 +971,7 @@ async function handleFemsClim(url) {
     if (iType >= 0 && r[iType] === 'F') continue;
     const d = r[iDate];
     if (!d || !near(d)) continue;
+    if (d >= '2025-01-01' && d < '2025-02-12') continue;   // FEMS restarted every station on Jan 1, 2025: ERC read 0
     const e = parseFloat(r[iERC]), b = parseFloat(r[iBI]);
     if (!isNaN(e)) { erc.push(e); years.add(d.slice(0, 4)); }
     if (!isNaN(b)) bi.push(b);
