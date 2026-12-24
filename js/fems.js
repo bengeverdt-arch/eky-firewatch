@@ -5,6 +5,7 @@ import { DIAG, esc } from './diag.js';
 import { recalc, idxColor, RF_10HR } from './calc.js';
 import { rerenderForecast } from './forecast.js';
 import { setFemsForecast } from './forecast.js';
+import { saveFuel, loadFuel, FUEL_FAST_MS } from './lastgood.js';
 
 function prevDay(ymd) {
   const d = new Date(ymd + 'T12:00:00');
@@ -148,6 +149,7 @@ export async function fetchFEMS(wxReady) {
     (data.snow ? `<br><span style="color:var(--muted2);font-size:0.85em">FEMS counts this station as snow-covered, so its fuel moistures are fixed snow values, not readings.</span>` : '');
 
   updateFMBars();
+  saveFuel(station, state.fm);
 }
 
 export async function changeStation(id) {
@@ -184,8 +186,21 @@ export function useFMEstimate(why = null) {
   state.fm = { fm1, fm10: null, fm100: null, fm1000: null, erc: null, bi: null, kbdi: null,
                station: null, obsDate: null, estimated: true };
   if (fm1 != null) DIAG.ok('FM-EST',`1-hr estimate ${fm1}%`);
+  // FEMS gave no answer: last good readings from this phone, marked as saved. `estimated` stays on, so the
+  // Red Flag check ignores them. Not used when the worker rejected the station's values (why).
+  const saved = why ? null : loadFuel(state.FEMS_STATION);
+  let savedNote = '';
+  if (saved) {
+    const at = new Date(saved.at), fast = Date.now() - saved.at < FUEL_FAST_MS;
+    const { fm100, fm1000, erc, bi, kbdi, obsDate } = saved;
+    Object.assign(state.fm, { fm10: fast ? saved.fm10 : null, fm100, fm1000, erc, bi, kbdi, obsDate, station: saved.name, saved: true });
+    const when = `${at.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, ${fmtHour(at)}`;
+    savedNote = `<br><span style="color:var(--amber);font-weight:600">SAVED, NOT CURRENT: ${fast ? '10-hr, ' : ''}100-hr, 1000-hr, ERC, BI and KBDI from ${esc(when)}.</span>`;
+    fetchClim(state.FEMS_STATION); // non-blocking — the saved ERC/BI need this station's history
+    DIAG.warn('FEMS', `Showing saved fuel readings from ${at.toISOString()}`);
+  }
   document.getElementById('fmSrc').innerHTML =
-    `<span style="color:var(--amber)">⚠ FEMS ${why ? `values hidden: ${esc(why)}` : 'unavailable'} — ${fm1 != null ? '1-hr estimate from current temp/RH; no 10/100/1000-hr data.' : 'no fuel moisture data (no current temp/RH for an estimate either).'}</span><br>`+
+    `<span style="color:var(--amber)">⚠ FEMS ${why ? `values hidden: ${esc(why)}` : 'unavailable'} — ${fm1 != null ? '1-hr estimate from current temp/RH' + (saved ? '.' : '; no 10/100/1000-hr data.') : (saved ? 'no current fuel moisture.' : 'no fuel moisture data (no current temp/RH for an estimate either).')}</span>${savedNote}<br>`+
     `<span style="color:var(--muted2)">Verify with RAWS or KDF field reading before any ops decision.</span>`;
   updateFMBars();
 }
@@ -201,11 +216,11 @@ export function updateFMBars() {
     const bar = document.getElementById(b);
     if(bar){ bar.style.width=pct+'%'; bar.style.background = val!=null ? 'var(--fmbar)' : 'var(--muted2)'; }
     const vel = document.getElementById(v);
-    if(vel){ vel.textContent=val!=null?val.toFixed(1)+'%':'—'; vel.style.color = val!=null ? 'var(--text)' : 'var(--muted)'; }
+    if(vel){ vel.textContent=val!=null?val.toFixed(1)+'%':'—'; vel.style.color = val!=null && !(fm.saved && b !== 'fm1b') ? 'var(--text)' : 'var(--muted)'; }
     const row = bar?.closest('.fmrow');
     if (row) {
       const q = row.querySelector('.fmq');
-      if (q && daily) q.textContent = est ? (b === 'fm1b' ? ' (estimate)' : '') : fm.hourly ? ' (now)' : ' (daily min)';
+      if (q && daily) q.textContent = est ? (b === 'fm1b' ? ' (estimate)' : fm.saved && val != null ? ' (saved)' : '') : fm.hourly ? ' (now)' : ' (daily min)';
       // FEMS down → the empty rows say why instead of showing an empty bar
       row.classList.toggle('nofems', (est || !!fm.held) && val == null);
       row.classList.toggle('heldfems', !!fm.held && val == null);
@@ -220,7 +235,7 @@ export function updateFMBars() {
   const box = (id, v, color) => {
     const el = document.getElementById(id); if (!el) return;
     el.textContent = v != null ? v.toFixed(0) : '—';
-    el.style.color = v != null ? color(v) : 'var(--muted)';
+    el.style.color = v != null && !fm.saved ? color(v) : 'var(--muted)';
   };
   box('fmERC',  fm.erc,  v => idxColor('erc', v));
   box('fmBI',   fm.bi,   v => idxColor('bi', v));

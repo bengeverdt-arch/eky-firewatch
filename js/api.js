@@ -5,7 +5,8 @@ const WORKER = 'https://dark-recipe-12d3.bengeverdt.workers.dev';
 const TIMEOUT_MS = 15000;
 
 // ms: longer for the slow, edge-cached FEMS history routes (worker allows them 25 s upstream)
-export async function workerFetch(endpoint, label, ms = TIMEOUT_MS) {
+// onError(message): the worker's own reason, when it answered with one
+export async function workerFetch(endpoint, label, ms = TIMEOUT_MS, onError) {
   const url = `${WORKER}${endpoint}`;
   DIAG.info(label, `GET ${url}`);
   // 15 s cap (covers the body too): on one bar of signal a request can otherwise hang for
@@ -18,6 +19,7 @@ export async function workerFetch(endpoint, label, ms = TIMEOUT_MS) {
     const text = await res.text();
     if (!res.ok) {
       DIAG.err(label, `Worker returned HTTP ${res.status}`, text.substring(0, 300));
+      try { onError?.(JSON.parse(text).message); } catch { /* not JSON: no reason to pass on */ }
       return null;
     }
     const data = JSON.parse(text);

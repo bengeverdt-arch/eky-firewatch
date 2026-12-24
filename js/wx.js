@@ -4,6 +4,7 @@ import { workerFetch } from './api.js';
 import { DIAG, esc } from './diag.js';
 import { recalc, c_T, c_RH, c_W, d2c, setV } from './calc.js';
 import { setBriefAlerts } from './firebrief.js';
+import { saveWx, loadWx } from './lastgood.js';
 
 const HOUR = 3600000;
 const OLD_MS = 90 * 60000; // amber "old" flag only past 90 min (NWS hourly obs routinely arrive ~60 min late)
@@ -32,8 +33,10 @@ export function showLocation() {
 export async function fetchNWS() {
   DIAG.info('NWS', `Calling Worker /nws endpoint`);
 
-  const data = await workerFetch(`/nws?lat=${state.LAT}&lon=${state.LON}`, 'NWS');
-  if (!data) { setWxFallback(); return; }
+  const { LAT, LON } = state;
+  let why = '';
+  const data = await workerFetch(`/nws?lat=${LAT}&lon=${LON}`, 'NWS', undefined, m => { why = m; });
+  if (!data) { setWxFallback(why); return; }
 
   obsOk = true;
   state.wx = {
@@ -69,23 +72,48 @@ export async function fetchNWS() {
   }
 
   updateWxCards();
+  saveWx(LAT, LON, state.wx, state.wxSources, data.timestamp);
 
   // Per-parameter source attribution under each wx card (cleared when the worker sends none)
   showWxSources(data.sources || {});
 }
 
-export function setWxFallback() {
+// why: the worker's reason ('' = no answer from the worker at all)
+export function setWxFallback(why = '') {
   // No fake numbers — blank cards are safer than plausible-looking made-up weather
   DIAG.warn('NWS','Weather data unavailable — cards blanked');
   obsOk = false;
   state.wx = {temp:null,rh:null,wind:null,gust:null,dew:null,precip:null,windDirDeg:null};
   state.wxSources = {}; state.wxCapped = new Set();
-  document.getElementById('stName').textContent='NWS unavailable — no current observations';
+  const reason = /no recent observations/i.test(why) ? 'No station within 25 miles has current readings'
+    : /not answering/i.test(why) ? 'Weather sources are not answering right now'
+    : 'Could not reach the weather service';
+  document.getElementById('stName').textContent = reason;
+  showLocation();
   // Don't leave the previous station names / times / UPDATED time next to blank cards
   showWxSources({});
   const upd = document.getElementById('hUpdated');
   if (upd) { upd.textContent = '—'; upd.style.color = ''; }
   updateWxCards();
+  showSavedWx(reason);
+}
+
+// Live weather failed: put the last good readings on the cards, greyed and marked. Display only.
+function showSavedWx(reason) {
+  const s = loadWx(state.LAT, state.LON);
+  if (!s) return;
+  const at = new Date(s.at), age = ageText(Date.now() - s.at);
+  document.getElementById('stName').textContent = `${reason}. Showing saved readings from ${fmtTime(at)} (${age}), not current.`;
+  const grey = () => 'var(--muted)';
+  for (const [k, val, sub] of [['temp','wTemp','wTempSub'], ['rh','wRH','wRHSub'], ['wind','wWind','wWindDir'],
+                               ['gust','wGust','wGustSub'], ['dew','wDew','wDewSub'], ['precip','wPrecip','wPrecipSub']]) {
+    const v = s.wx[k];
+    if (v == null) continue;
+    setV(val, k === 'precip' ? v.toFixed(2) : v, grey);
+    document.getElementById(sub).textContent = `Saved, not current${k === 'wind' && v > 0 && s.wx.windDirDeg != null ? ` · from ${d2c(s.wx.windDirDeg)}` : ''}`;
+  }
+  showWxSources(s.sources, true);
+  DIAG.warn('NWS', `Showing saved weather from ${at.toISOString()}`);
 }
 
 export function updateWxCards() {
@@ -112,7 +140,7 @@ export function updateWxCards() {
   recalc();
 }
 
-export function showWxSources(sources) {
+export function showWxSources(sources, saved = false) {
   const map = {
     temp:    'wTempSrc',
     rh:      'wRHSrc',
@@ -129,11 +157,11 @@ export function showWxSources(sources) {
     let t = '', stale = false;
     if (d && !isNaN(d)) {
       const age = Date.now() - d.getTime();
-      stale = age > OLD_MS;
+      stale = saved || age > OLD_MS;
       // Over 90 min old: show the date too and how old it is, so an old reading can't pass as current
       t = stale ? ` · ${fmtDay(d)}, ${fmtTime(d)} (${ageText(age)})` : ` · ${fmtTime(d)}`;
     }
-    el.textContent = s ? `${s.id} · ${s.distMi} mi${s.source === 'METAR' ? ' (METAR)' : ''}${t}` : '';
+    el.textContent = s ? `${s.id} · ${s.distMi} mi${s.source === 'METAR' ? ' (METAR)' : s.source === 'RAWS' ? ' (RAWS)' : ''}${t}` : '';
     el.style.color = stale ? 'var(--amber)' : '';
   }
 }
