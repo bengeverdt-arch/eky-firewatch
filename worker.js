@@ -1,5 +1,5 @@
 /**
- * EKY Fire Watch - Cloudflare Worker Backend  v2.7
+ * EKY Fire Watch - Cloudflare Worker Backend  v2.8
  * =================================================
  * DEPLOY: Paste into Cloudflare Workers dashboard and Save & Deploy.
  *
@@ -219,10 +219,10 @@ export default {
         case '/kdf/health':   response = await handleKdfHealth(url, env, json);        break;
         case '/kdf/responded': response = await handleKdfResponded(request, env, json, err); break;
         case '/mapdata':      response = await handleMapdata(url, CORS, err, env);           break;
-        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.7' }); break;
+        case '/health':      response = json({ ok: true, ts: new Date().toISOString(), version: '2.8' }); break;
         default:
           response = json({
-            name: 'EKY Fire Watch API', version: '2.7',
+            name: 'EKY Fire Watch API', version: '2.8',
             endpoints: ['/nws', '/fems', '/forecast', '/alerts', '/firms', '/fire-brief', '/fems-clim', '/fm-stations', '/fm-grid', '/kdf', '/kdf/incident', '/kdf/health', '/kdf/responded', '/mapdata', '/health'],
           });
       }
@@ -238,7 +238,7 @@ export default {
 
     // Only clean 200s are cached — errors (400/404/502/504…) are never stored
     if (response.status === 200 && cacheable) {
-      const ttl     = CACHE_TTL[url.pathname] || 480;
+      const ttl     = response.headers.has('X-Partial') ? PARTIAL_TTL_S : CACHE_TTL[url.pathname] || 480;
       const toCache = response.clone();
       ctx.waitUntil(
         cache.put(cacheKey, new Response(toCache.body, {
@@ -272,7 +272,10 @@ const NWS_BUDGET_MS = 7000;  // all NWS calls together; stations that answered b
 const METAR_MS      = 15000; // longer than ANSWER_MS: a slow reply is still kept for the next request
 const GRACE_MS      = 1500;
 const RAWS_WX_MS    = 15000;
-const ANSWER_MS     = 7500;  // the reply goes out by then with whatever has arrived
+const ANSWER_MS     = 7500;  // the reply goes out by then with whatever has arrived...
+const EMPTY_MS      = 10000; // ...or by then if nothing has (the fire card gives up at 12 s)
+const NEAR_ENOUGH   = 15;    // mi: temp, RH and wind all this close = don't wait for a slow source
+const PARTIAL_TTL_S = 60;    // an answer with a source missing is kept this long, not the usual 8 min
 const RAWS_WX_STATIONS = [
   { id: '157201', name: 'Peabody', lat: 37.13769, lon: -83.57789 },
   { id: '152001', name: 'Triangle Mtn', lat: 38.177, lon: -83.40681 },
@@ -321,7 +324,8 @@ async function keepLast(name, freshMs, load) {
   const kept = await caches.default.match(key).then(r => r?.json()).catch(() => null);
   if (kept && Date.now() - kept.at < freshMs) return kept.reports;
   const reports = await load().catch(e => { console.error(`[${name}] ${e.name}: ${e.message}`); return null; });
-  if (!reports?.length && kept?.reports.length) return kept.reports;   // failed, or suddenly empty
+  if (!reports && kept) return Object.assign(kept.reports, { failed: true });   // usable, but the feed is down
+  if (!reports?.length && kept?.reports.length) return kept.reports;            // suddenly empty
   if (!reports) return null;
   await caches.default.put(key, new Response(JSON.stringify({ at: Date.now(), reports }),
     { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=5400' } })).catch(() => {});
@@ -404,22 +408,26 @@ function mergeReports(reports, lat, lon) {
 
 async function handleNWS(url, ctx) {
   const { lat, lon } = getCoords(url);
-  const has3 = m => ['temp', 'rh', 'wind'].every(k => m.out[k] != null);
+  const near3 = m => ['temp', 'rh', 'wind'].every(k => m.sources[k]?.distMi <= NEAR_ENOUGH);
   const rawsNear = () => rawsReports(RAWS_WX_STATIONS.map(s => ({ ...s, d: haverDist(lat, lon, s.lat, s.lon) }))
     .filter(s => s.d <= MAX_STATION_MI).sort((a, b) => a.d - b.d).slice(0, 4));
 
   // All three run side by side. Done when all have answered, or GRACE_MS after temp, RH and wind are
-  // complete: one slow source must not hold up a full answer (aviationweather.gov takes 5 s for an area
+  // there from near by: one slow source must not hold up a full answer, but a far station must not win just
+  // because the near one's source is slower (aviationweather.gov takes 5 s for an area
   // nobody asked about recently). The feeds may finish after the reply, so the next request finds them kept.
   const got = {};
   const merged = () => mergeReports(Object.values(got).flatMap(r => r || []), lat, lon);
   await new Promise(done => {
     let open = 3, timer = null;
-    const late = setTimeout(done, ANSWER_MS);
+    let late = setTimeout(() => {
+      if (Object.keys(merged().sources).length) done();
+      else late = setTimeout(done, EMPTY_MS - ANSWER_MS);
+    }, ANSWER_MS);
     const back = k => r => {
       got[k] = r; open--;
       if (!open) { clearTimeout(timer); clearTimeout(late); done(); }
-      else if (!timer && has3(merged())) timer = setTimeout(done, GRACE_MS);
+      else if (!timer && near3(merged())) timer = setTimeout(done, GRACE_MS);
     };
     nwsReports(lat, lon).then(back('nws'));
     const metarP = metarReports(lat, lon), rawsP = rawsNear();
@@ -427,20 +435,19 @@ async function handleNWS(url, ctx) {
     rawsP.then(back('raws'));
     ctx.waitUntil(Promise.all([metarP, rawsP]));
   });
-  const { nws, metar, raws } = got;
   const { out, sources, capped: far, near } = merged();
-  // Airports leave rain out when it is dry; "none within the cap" is only known if the RAWS answered
-  const capped = far.filter(k => k !== 'precip' || got.raws);
+  // "None within the cap" is only known when all three answered
+  const missing = ['nws', 'metar', 'raws'].filter(k => !got[k] || got[k].failed);
+  const capped  = missing.length ? [] : far;
 
   if (!Object.keys(sources).length) {
-    // "No station near" only when a source really answered; otherwise say the sources are down
-    return nws || metar || raws?.length
+    return !missing.length
       ? err('No recent observations near location', `no station within ${MAX_STATION_MI} mi reported in the last 2 h`)
-      : err('Weather sources not answering', 'NWS, aviationweather.gov and FEMS all failed');
+      : err('Weather sources not answering', `no answer: ${missing.join(', ')}`);
   }
   const primary = sources.temp ?? sources.wind ?? Object.values(sources)[0];
   const first   = near.find(r => r.pressure != null) || {};
-  return json({
+  const res = json({
     station:    { id: primary.id, name: primary.name },
     // Oldest time among the values actually shown — not just the nearest station's
     timestamp:  Object.values(sources).map(s => s.time).sort((a, b) => new Date(a) - new Date(b))[0],
@@ -451,8 +458,10 @@ async function handleNWS(url, ctx) {
     sources,   // per value: { id, name, distMi, source: 'NWS' | 'METAR' | 'RAWS', time }
     capped,    // values null because no station within capMi had them (e.g. ['wind','gust'])
     capMi:      MAX_STATION_MI,
-    answered:   Object.fromEntries(['nws', 'metar', 'raws'].map(k => [k, k in got ? !!got[k] : null])),   // null = not waited for
+    answered:   Object.fromEntries(['nws', 'metar', 'raws'].map(k => [k, k in got ? !missing.includes(k) : null])),   // null = not waited for
   });
+  if (missing.length) res.headers.set('X-Partial', '1');   // the cache keeps it for PARTIAL_TTL_S only
+  return res;
 }
 
 // ─────────────────────────────────────────────

@@ -132,7 +132,7 @@ export function updateWxCards() {
   // Gust is shown neutral: the Red Flag wind criterion is sustained wind, not gusts.
   const noGust = wx.gust == null || wx.gust <= 0;
   setV('wGust', noGust ? null : wx.gust, () => 'var(--text)');
-  sub('wGustSub', 'gust', noGust && obsOk ? 'No gusts reported' : 'Peak gust');
+  sub('wGustSub', 'gust', noGust && obsOk && wx.wind != null ? 'No gusts reported' : 'Peak gust');
   setV('wDew', wx.dew, ()=>'var(--dewc)');
   sub('wDewSub', 'dew', wx.dew!=null?`${((wx.dew-32)*5/9).toFixed(1)}°C`:'—'); // no rating — plain °C like temp
   setV('wPrecip', wx.precip!=null?wx.precip.toFixed(2):null, ()=>'var(--precipc)');

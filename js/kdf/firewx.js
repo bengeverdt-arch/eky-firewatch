@@ -25,7 +25,7 @@ function nowHTML(wx, errMsg) {
   const val = (k, v, unit) => capped.has(k) || v == null ? '—' : `${v}<small>${unit}</small>`;
   const dir = wx.windDir != null && wx.wind > 0 ? `${cardinal(wx.windDir)} ` : '';
   const wind = capped.has('wind') || wx.wind == null ? '—' : wx.wind === 0 ? 'CALM' : `${dir}${wx.wind}<small>mph</small>`;
-  const gust = capped.has('gust') ? '—' : wx.gust > 0 ? `${wx.gust}<small>mph</small>` : 'none';
+  const gust = capped.has('gust') || wx.wind == null ? '—' : wx.gust > 0 ? `${wx.gust}<small>mph</small>` : 'none';
   // Which station(s) the numbers came from (they can differ per value)
   const src = wx.sources || {};
   const seen = new Map();
