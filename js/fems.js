@@ -216,7 +216,7 @@ export function updateFMBars() {
     const bar = document.getElementById(b);
     if(bar){ bar.style.width=pct+'%'; bar.style.background = val!=null ? 'var(--fmbar)' : 'var(--muted2)'; }
     const vel = document.getElementById(v);
-    if(vel){ vel.textContent=val!=null?val.toFixed(1)+'%':'—'; vel.style.color = val!=null ? 'var(--text)' : 'var(--muted)'; }
+    if(vel){ vel.textContent=val!=null?val.toFixed(1)+'%':'—'; vel.style.color = val!=null && !(fm.saved && b !== 'fm1b') ? 'var(--text)' : 'var(--muted)'; }
     const row = bar?.closest('.fmrow');
     if (row) {
       const q = row.querySelector('.fmq');
@@ -235,7 +235,7 @@ export function updateFMBars() {
   const box = (id, v, color) => {
     const el = document.getElementById(id); if (!el) return;
     el.textContent = v != null ? v.toFixed(0) : '—';
-    el.style.color = v != null ? color(v) : 'var(--muted)';
+    el.style.color = v != null && !fm.saved ? color(v) : 'var(--muted)';
   };
   box('fmERC',  fm.erc,  v => idxColor('erc', v));
   box('fmBI',   fm.bi,   v => idxColor('bi', v));

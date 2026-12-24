@@ -60,7 +60,7 @@ function renderIndex(kind, v) {
   if (!valEl || !mark || !cmp) return;
 
   valEl.textContent = v != null ? Math.round(v) : '—';
-  valEl.style.color = idxColor(kind, v);
+  valEl.style.color = state.fm.saved ? 'var(--muted)' : idxColor(kind, v);
 
   const p = pctOf(kind, v);
   const c = state.clim;
@@ -81,7 +81,7 @@ function renderIndex(kind, v) {
 
 // ── NWS Jackson (JKL) Red Flag criteria — check against current readings ──
 // Each row says what it actually compares: the criteria are afternoon-min RH and 20-ft wind,
-// while the readings are the latest airport obs (10 m wind) or, where no airport has them, RAWS (20-ft wind), and the FEMS daily-min 10-hr.
+// while the readings are the latest airport obs (10 m wind) or RAWS obs (20-ft wind), whichever station is nearer, and the FEMS daily-min 10-hr.
 function renderRedFlag() {
   const {wx, fm} = state;
   const wsrc = state.wxSources?.wind;

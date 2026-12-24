@@ -205,7 +205,7 @@ export default {
     let response;
     try {
       switch (url.pathname) {
-        case '/nws':        response = await handleNWS(url);        break;
+        case '/nws':        response = await handleNWS(url, ctx);        break;
         case '/fems':       response = await handleFEMS(url);       break;
         case '/forecast':   response = await handleForecast(url);   break;
         case '/alerts':     response = await handleAlerts(url);     break;
@@ -265,14 +265,14 @@ export default {
 //   1. NWS stations near the point (api.weather.gov)
 //   2. Airports by area (aviationweather.gov) — not limited to NWS's station list, and asked even when
 //      api.weather.gov is down. NWS's list for Jackson KY leaves out Hazard airport, 13 mi away.
-//   3. RAWS weather (FEMS), only for values the airports within the cap did not have
+//   3. RAWS weather (FEMS), hourly; wind is measured at 20 ft, airports' at 10 m
 // Every source function returns reports of one shape and never throws; null = the source did not answer.
 // ─────────────────────────────────────────────
 const NWS_BUDGET_MS = 7000;  // all NWS calls together; stations that answered by then are used
-const METAR_MS      = 7000;
+const METAR_MS      = 15000; // longer than ANSWER_MS: a slow reply is still kept for the next request
 const GRACE_MS      = 1500;
-const RAWS_AFTER_MS = 2500;  // both airport sources slow: ask the RAWS without waiting for them
-const RAWS_WX_MS    = 5000;
+const RAWS_WX_MS    = 15000;
+const ANSWER_MS     = 7500;  // the reply goes out by then with whatever has arrived
 const RAWS_WX_STATIONS = [
   { id: '157201', name: 'Peabody', lat: 37.13769, lon: -83.57789 },
   { id: '152001', name: 'Triangle Mtn', lat: 38.177, lon: -83.40681 },
@@ -313,43 +313,49 @@ async function nwsReports(lat, lon) {
   } catch (e) { console.error(`[nws] ${e.name}: ${e.message}`); return null; }
 }
 
-// One request per 2-degree tile (plus the distance cap), so everyone in an area shares it. The last good
-// tile is kept: used as is for 4 min, and up to 90 min when the feed fails or is slow. Every reading still
-// has to pass the 2 h age limit, by the time the airport took it.
-const TILE = 2, TILE_FRESH_MS = 4 * 60000, TILE_KEEP_S = 90 * 60;
+// Last good reply of a feed: used as is while fresh, and up to 90 min when the feed fails or is slow.
+// Every reading still has to pass the 2 h age limit, by the time the station took it.
+// load() → reports, or null when the feed failed.
+async function keepLast(name, freshMs, load) {
+  const key  = new Request(`https://wx-last.internal/${name}`);
+  const kept = await caches.default.match(key).then(r => r?.json()).catch(() => null);
+  if (kept && Date.now() - kept.at < freshMs) return kept.reports;
+  const reports = await load().catch(e => { console.error(`[${name}] ${e.name}: ${e.message}`); return null; });
+  if (!reports) return kept?.reports ?? null;
+  await caches.default.put(key, new Response(JSON.stringify({ at: Date.now(), reports }),
+    { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'max-age=5400' } })).catch(() => {});
+  return reports;
+}
+
+// One request per 2-degree tile (plus the distance cap), so everyone in an area shares it
+const TILE = 2;
 async function metarReports(lat, lon) {
   const la = Math.floor(lat / TILE) * TILE, lo = Math.floor(lon / TILE) * TILE;
   const dLat = MAX_STATION_MI * 1.1 / 69;
   const dLon = dLat / Math.max(0.1, Math.cos(Math.min(89, Math.max(Math.abs(la), Math.abs(la + TILE))) * Math.PI / 180));
   const box = [la - dLat, lo - dLon, la + TILE + dLat, lo + TILE + dLon].map(v => v.toFixed(2)).join(',');
-  const key = new Request(`https://metar-tile.internal/${la},${lo}`);
-  const kept = await caches.default.match(key).then(r => r?.json()).catch(() => null);
-  if (kept && Date.now() - kept.at < TILE_FRESH_MS) return kept.reports;
-  try {
+  return keepLast(`metar/${la},${lo}`, 4 * 60000, async () => {
     const res = await upstream(`https://aviationweather.gov/api/data/metar?bbox=${box}&format=json&hours=2`, {}, METAR_MS);
-    if (!res.ok) return kept?.reports ?? null;
+    if (!res.ok) return null;
     const body = await res.text();             // an empty body = no airports in the box
     const rows = body.trim() ? JSON.parse(body) : [];
-    if (!Array.isArray(rows)) return kept?.reports ?? null;
+    if (!Array.isArray(rows)) return null;
     // temp/dewp °C, wspd/wgst kt (wgst absent when no gust), wdir number or "VRB", obsTime epoch s,
     // precip inches in the last hour (absent when none reported; 0.005 = trace)
-    const reports = rows.filter(m => m.lat != null && m.lon != null && m.obsTime).map(m => ({
+    return rows.filter(m => m.lat != null && m.lon != null && m.obsTime).map(m => ({
       id: m.icaoId, name: m.name || m.icaoId, source: 'METAR', time: new Date(m.obsTime * 1000).toISOString(), lat: m.lat, lon: m.lon,
       temp: C2F(m.temp), dew: C2F(m.dewp), rh: rhFromTD(m.temp, m.dewp),
       wind: kt2mph(m.wspd), gust: kt2mph(m.wgst), windDir: typeof m.wdir === 'number' ? m.wdir : null,
       precip: typeof m.precip === 'number' && m.precip >= 0 && m.precip <= 3 ? (m.precip < 0.01 ? 0 : Math.round(m.precip * 100) / 100) : null,
     }));
-    await caches.default.put(key, new Response(JSON.stringify({ at: Date.now(), reports }),
-      { headers: { 'Content-Type': 'application/json', 'Cache-Control': `max-age=${TILE_KEEP_S}` } })).catch(() => {});
-    return reports;
-  } catch (e) { console.error(`[metar] ${e.name}: ${e.message}`); return kept?.reports ?? null; }
+  });
 }
 
 // stations: [{ id (WIMS), name, lat, lon }]. FEMS drops leading zeros from ids in its replies.
 async function rawsReports(stations) {
   if (!stations.length) return [];
   const iso = ms => new Date(ms).toISOString().slice(0, 19) + 'Z';
-  try {
+  return keepLast(`raws/${stations.map(s => s.id).sort().join(',')}`, 8 * 60000, async () => {
     const res = await upstream(`https://fems.fs2c.usda.gov/api/ext-climatology/download-weather?stationIds=${stations.map(s => s.id).join(',')}` +
       `&startDate=${iso(Date.now() - 3 * 3600e3)}&endDate=${iso(Date.now())}&dataFormat=csv&dataset=observation&dateTimeFormat=UTC`, {}, RAWS_WX_MS);
     if (!res.ok) return null;
@@ -368,17 +374,17 @@ async function rawsReports(stations) {
         temp, rh, dew: g == null ? null : C2F(243.04 * g / (17.625 - g)), wind: num(r, I.wind, 0, 150), gust: num(r, I.gust, 0, 200),
         windDir: num(r, I.dir, 0, 360), precip: num(r, I.precip, 0, 3) };
     });
-  } catch (e) { console.error(`[raws-wx] ${e.name}: ${e.message}`); return null; }
+  });
 }
 
-// Nearest usable reading per value. Gust and direction always come from the report that gave the wind.
-// Airports first: RAWS fill only what is still missing.
+// Nearest usable reading per value, newest first at one station. Gust and direction always come from the
+// report that gave the wind.
 function mergeReports(reports, lat, lon) {
   const all = reports.filter(r => freshObs(r.time)).map(r => ({ ...r, dist: haverDist(lat, lon, r.lat, r.lon) }));
   const place = new Map();   // the same airport comes from two sources with slightly different coordinates
   for (const r of all) place.set(r.id, Math.min(place.get(r.id) ?? Infinity, r.dist));
   all.forEach(r => { r.dist = place.get(r.id); });
-  all.sort((a, b) => (a.source === 'RAWS') - (b.source === 'RAWS') || a.dist - b.dist || Date.parse(b.time) - Date.parse(a.time));
+  all.sort((a, b) => a.dist - b.dist || Date.parse(b.time) - Date.parse(a.time));
   const out = { temp: null, rh: null, wind: null, gust: null, windDir: null, dew: null, precip: null }, sources = {}, capped = [];
   for (const k of ['temp', 'rh', 'wind', 'dew', 'precip']) {
     const r = all.find(x => x[k] != null && x.dist <= MAX_STATION_MI);
@@ -394,35 +400,34 @@ function mergeReports(reports, lat, lon) {
   return { out, sources, capped, near: all.filter(r => r.dist <= MAX_STATION_MI) };
 }
 
-async function handleNWS(url) {
+async function handleNWS(url, ctx) {
   const { lat, lon } = getCoords(url);
   const has3 = m => ['temp', 'rh', 'wind'].every(k => m.out[k] != null);
   const rawsNear = () => rawsReports(RAWS_WX_STATIONS.map(s => ({ ...s, d: haverDist(lat, lon, s.lat, s.lon) }))
     .filter(s => s.d <= MAX_STATION_MI).sort((a, b) => a.d - b.d).slice(0, 4));
 
-  // All sources run side by side. Done when all have answered, or GRACE_MS after temp, RH and wind are
+  // All three run side by side. Done when all have answered, or GRACE_MS after temp, RH and wind are
   // complete: one slow source must not hold up a full answer (aviationweather.gov takes 5 s for an area
-  // nobody asked about recently). RAWS are asked as soon as one airport source comes back incomplete.
+  // nobody asked about recently). The feeds may finish after the reply, so the next request finds them kept.
   const got = {};
   const merged = () => mergeReports(Object.values(got).flatMap(r => r || []), lat, lon);
   await new Promise(done => {
-    let open = 2, rawsAsked = false, timer = null;
-    const askRaws = () => { if (!rawsAsked) { rawsAsked = true; open++; rawsNear().then(back('raws')); } };
-    const late = setTimeout(() => { if (!has3(merged())) askRaws(); }, RAWS_AFTER_MS);
-    const finish = () => { clearTimeout(timer); clearTimeout(late); done(); };
+    let open = 3, timer = null;
+    const late = setTimeout(done, ANSWER_MS);
     const back = k => r => {
       got[k] = r; open--;
-      const full = has3(merged());
-      if (!full) askRaws();
-      if (!open) finish();
-      else if (full && !timer) timer = setTimeout(finish, GRACE_MS);
+      if (!open) { clearTimeout(timer); clearTimeout(late); done(); }
+      else if (!timer && has3(merged())) timer = setTimeout(done, GRACE_MS);
     };
     nwsReports(lat, lon).then(back('nws'));
-    metarReports(lat, lon).then(back('metar'));
+    const metarP = metarReports(lat, lon), rawsP = rawsNear();
+    metarP.then(back('metar'));
+    rawsP.then(back('raws'));
+    ctx.waitUntil(Promise.all([metarP, rawsP]));
   });
   const { nws, metar, raws } = got;
   const { out, sources, capped: far, near } = merged();
-  // Airports leave rain out when it is dry; "none within the cap" is only known once the RAWS were asked
+  // Airports leave rain out when it is dry; "none within the cap" is only known if the RAWS answered
   const capped = far.filter(k => k !== 'precip' || got.raws);
 
   if (!Object.keys(sources).length) {
@@ -444,7 +449,7 @@ async function handleNWS(url) {
     sources,   // per value: { id, name, distMi, source: 'NWS' | 'METAR' | 'RAWS', time }
     capped,    // values null because no station within capMi had them (e.g. ['wind','gust'])
     capMi:      MAX_STATION_MI,
-    answered:   Object.fromEntries(['nws', 'metar', 'raws'].map(k => [k, k in got ? !!got[k] : null])),   // null = not asked, or not waited for
+    answered:   Object.fromEntries(['nws', 'metar', 'raws'].map(k => [k, k in got ? !!got[k] : null])),   // null = not waited for
   });
 }
 
