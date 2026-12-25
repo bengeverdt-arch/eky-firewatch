@@ -1,4 +1,4 @@
-// ── EKY Fire Radar offline helper (service worker, scope "/") ──
+// ── Fire Watch offline helper (service worker, scope "/") ──
 // On for everyone (js/offline.js ON_BY_DEFAULT). A phone can opt out with ?offline=off.
 //
 // What it does:

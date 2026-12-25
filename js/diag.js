@@ -52,7 +52,7 @@ export const DIAG = {
     `;
   },
   toText() {
-    return 'EKY FIRE RADAR v5.0 — DIAGNOSTICS LOG\n' +
+    return 'FIRE WATCH v5.0 — DIAGNOSTICS LOG\n' +
            '====================================\n' +
            `Generated: ${new Date().toISOString()}\n\n` +
            this.entries.map(e =>
