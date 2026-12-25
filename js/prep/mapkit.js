@@ -430,7 +430,7 @@ async function writePdf(g, tiles, overlays, fire) {
       `/GCS << /Type /GEOGCS /EPSG 4326 /WKT (${wkt}) >> /PDU [/MI /SQMI /DEG] >>`,
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>`,
     `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>`,
-    `<< /Title ${pdfStr(fire.pin ? `${fire.name} - offline map` : `${fire.name} #${fire.number} - fire map`)} /Creator (EKY Fire Radar) /Producer (EKY Fire Radar mapkit) >>`,
+    `<< /Title ${pdfStr(fire.pin ? `${fire.name} - offline map` : `${fire.name} #${fire.number} - fire map`)} /Creator (Fire Watch) /Producer (Fire Watch mapkit) >>`,
     ...layerNames.map(nm => `<< /Type /OCG /Name ${pdfStr(nm)} >>`),
     ...tiles.filter(t => t.bytes).map(t =>
       ({ dict: `<< /Type /XObject /Subtype /Image /Width 256 /Height 256 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${t.bytes.length} >>`, data: t.bytes })),
